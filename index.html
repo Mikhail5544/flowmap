@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover">
+<style>
+:root{
+  --bg:#f6f5f2; --card:#ffffff; --text:#1f1f1d; --muted:#6b6a66; --line:rgba(0,0,0,.08); --track:#ecebe7;
+  --good:#c0dd97; --good-ink:#27500a; --good-bar:#639922;
+  --ok:#fac775; --ok-ink:#633806;
+  --bad:#f7c1c1; --bad-ink:#791f1f;
+  --today:#b5d4f4; --today-ink:#0c447c;
+  --rest:#ecebe7; --empty:#f1f0ec; --future:#ffffff;
+  --accent:#534ab7;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#141413; --card:#1f1f1e; --text:#ededeb; --muted:#9c9a94; --line:rgba(255,255,255,.08); --track:#2c2c2a;
+    --good:#3b6d11; --good-ink:#eaf3de; --good-bar:#97c459;
+    --ok:#854f0b; --ok-ink:#faeeda;
+    --bad:#a32d2d; --bad-ink:#fcebeb;
+    --today:#185fa5; --today-ink:#e6f1fb;
+    --rest:#2a2a28; --empty:#232321; --future:#1f1f1e;
+    --accent:#afa9ec;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+.wrap{max-width:480px;margin:0 auto;padding:16px 14px calc(28px + env(safe-area-inset-bottom))}
+header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+h1{font-size:20px;font-weight:600;margin:0}
+h2{font-size:15px;font-weight:600;margin:0}
+.muted{color:var(--muted);font-size:12px}
+a{color:var(--accent);text-decoration:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.tile .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.tile .l{font-size:12px;color:var(--muted)}
+.bar{position:relative;height:10px;background:var(--track);border-radius:5px;overflow:hidden;margin:6px 0 4px}
+.bar>i{position:absolute;left:0;top:0;bottom:0;background:var(--good-bar);border-radius:5px}
+.bar>b{position:absolute;top:0;bottom:0;width:2px;background:var(--card)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pill{font-size:12px;padding:2px 8px;border-radius:8px;white-space:nowrap}
+.s-good{background:var(--good);color:var(--good-ink)}
+.s-ok{background:var(--ok);color:var(--ok-ink)}
+.s-bad{background:var(--bad);color:var(--bad-ink)}
+.s-today{background:var(--today);color:var(--today-ink)}
+.s-rest{background:var(--rest);color:var(--muted)}
+.s-empty{background:var(--empty);color:var(--muted)}
+.s-future{background:var(--future);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+.nav{display:flex;align-items:center;gap:6px}
+.nav button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;width:32px;height:32px;font-size:16px}
+.task{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.task:first-child{border-top:0}
+.chk{width:20px;height:20px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px}
+.chk.y{background:var(--good-bar);color:#fff}
+.chk.n{box-shadow:inset 0 0 0 1.5px var(--muted)}
+.task .t{flex:1;min-width:0;overflow-wrap:anywhere}
+.task.nd .t{color:var(--muted)}
+.task .p{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}
+.cal .wd{font-size:11px;color:var(--muted);text-align:center}
+.cell{aspect-ratio:1;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:0;padding:0;font:inherit;cursor:pointer}
+.cell .n{font-size:13px;font-weight:600;line-height:1.1}
+.cell .sc{font-size:10px;line-height:1.1;opacity:.85}
+.cell.sel{outline:2px solid var(--accent);outline-offset:1px}
+.cell.blank{visibility:hidden}
+.yr{display:grid;grid-template-columns:30px 1fr 44px;gap:6px;align-items:center;margin:3px 0}
+.yr .lbl{font-size:12px;color:var(--muted)}
+.yr .pts{font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+.strip{display:grid;grid-template-columns:repeat(31,1fr);gap:2px;cursor:pointer}
+.strip span{aspect-ratio:1;border-radius:2px}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.empty-msg{color:var(--muted);font-size:13px;padding:6px 0}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--track);border-radius:10px;padding:3px;margin-bottom:12px}
+.tabs button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:14px;padding:7px 0;border-radius:8px}
+.tabs button.on{background:var(--card);color:var(--text);font-weight:600}
+.task .tm{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:38px}
+.fin-tile .v{font-size:19px}
+.fin-tile .sub{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pos{color:var(--good-bar)} .neg{color:var(--bad-ink)}
+@media (prefers-color-scheme: dark){ .neg{color:#f09595} }
+.cat{padding:7px 0;border-top:1px solid var(--line)}
+.cat:first-child{border-top:0}
+.cat .row{font-size:13px}
+.cat .nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.cat .am{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hb{position:relative;height:6px;background:var(--track);border-radius:3px;margin-top:4px}
+.hb>i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--accent)}
+.hb>i.over{background:var(--bad-ink)}
+.hb>b{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--text);opacity:.5}
+table.ft{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+table.ft th{color:var(--muted);font-weight:500;text-align:right;padding:4px 2px}
+table.ft th:first-child,table.ft td:first-child{text-align:left}
+table.ft td{text-align:right;padding:5px 2px;border-top:1px solid var(--line)}
+table.ft tr.cur td{font-weight:600}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Flow Map</title>
+<style>
+#boot .card label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+#boot input{width:100%;font:16px/1.3 inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+#boot .btn{display:inline-block;margin-top:12px;padding:10px 16px;border-radius:10px;border:0;background:var(--accent);color:var(--card);font:600 15px inherit;cursor:pointer}
+#boot .btn.sec{background:transparent;color:var(--accent);border:1px solid var(--line)}
+#boot .msg{margin:6px 0 0;font-size:14px}
+#boot .err{color:var(--bad-ink);background:var(--bad);padding:10px;border-radius:10px;font-size:14px}
+#boot code{word-break:break-all;font-size:12px}
+.setlink{margin-left:6px}
+</style>
+</head>
+<body>
+<div class="wrap" id="boot">
+  <header><h1>Flow Map</h1></header>
+  <div class="card" id="bootMsg"><div class="msg">Загрузка…</div></div>
+  <div class="card" id="setup" hidden>
+    <h2>Настройка</h2>
+    <div class="muted" style="margin-top:4px">Один раз на этом устройстве. Данные хранятся только в этом браузере.</div>
+    <label for="cfgUrl">Ссылка на веб-приложение (…/exec)</label>
+    <input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <label for="cfgKey">Ключ (из функции setupKey)</label>
+    <input id="cfgKey" type="text" autocomplete="off" spellcheck="false">
+    <button class="btn" id="cfgSave">Сохранить и открыть</button>
+    <div id="phoneLink" hidden style="margin-top:14px">
+      <div class="muted">Ссылка для телефона (откройте её там один раз, дальше всё запомнится):</div>
+      <code id="phoneLinkText"></code><br>
+      <button class="btn sec" id="copyLink">Скопировать</button>
+    </div>
+  </div>
+</div>
+<div class="wrap" id="app" hidden>
+  <header>
+    <h1>Flow Map <span id="year"></span></h1>
+    <span class="muted"><span id="updated"></span> · <a id="refresh" href="#">обновить</a></span>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button id="tabBtnTasks" role="tab">Задачи</button>
+    <button id="tabBtnFin" role="tab">Финансы</button>
+  </div>
+
+  <div id="tabTasks">
+  <div class="tiles">
+    <div class="tile"><div class="l">Очки за год</div><div class="v" id="xp"></div></div>
+    <div class="tile"><div class="l">Уровень</div><div class="v" id="level"></div></div>
+    <div class="tile"><div class="l">Дней выиграно / проиграно</div><div class="v" id="wl"></div></div>
+    <div class="tile"><div class="l">Серия побед</div><div class="v" id="streak"></div></div>
+  </div>
+
+  <div class="card">
+    <div class="row"><h2>Год</h2><span class="pill" id="yearStatus"></span></div>
+    <div class="bar" id="yearBar"></div>
+    <div class="row muted"><span id="yearPct"></span><span id="yearTo"></span></div>
+    <div class="row" style="margin-top:10px"><h2 style="font-size:14px">Уровень <span id="lvl2"></span></h2><span class="muted" id="lvlTo"></span></div>
+    <div class="bar" id="lvlBar"></div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div><h2 id="dayTitle"></h2><div class="muted" id="daySub"></div></div>
+      <div class="nav"><button id="dPrev" aria-label="Предыдущий день">‹</button><button id="dNext" aria-label="Следующий день">›</button></div>
+    </div>
+    <div class="bar" id="dayBar" style="margin-top:10px"></div>
+    <div id="dayTasks"></div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div><h2 id="monTitle"></h2><div class="muted" id="monSub"></div></div>
+      <div class="nav"><button id="mPrev" aria-label="Предыдущий месяц">‹</button><button id="mNext" aria-label="Следующий месяц">›</button></div>
+    </div>
+    <div class="cal" id="cal"></div>
+  </div>
+
+  <div class="card">
+    <div class="row"><h2>Карта года</h2><span class="muted">нажмите на месяц</span></div>
+    <div id="yearMap" style="margin-top:8px"></div>
+    <div class="legend">
+      <span class="pill s-good">≥ <span class="cfgGood"></span> выигран</span>
+      <span class="pill s-ok">средний</span>
+      <span class="pill s-bad">&lt; <span class="cfgOk"></span> проигран</span>
+      <span class="pill s-today">сегодня</span>
+      <span class="pill s-rest">выходной</span>
+    </div>
+  </div>
+  </div>
+
+  <div id="tabFin" style="display:none">
+    <div class="card">
+      <div class="row">
+        <div><h2 id="finTitle"></h2><div class="muted" id="finSub"></div></div>
+        <div class="nav"><button id="fPrev" aria-label="Предыдущий месяц">‹</button><button id="fNext" aria-label="Следующий месяц">›</button></div>
+      </div>
+    </div>
+    <div id="finBody"></div>
+  </div>
+</div>
+
+<script>
+/* Рисует дашборд по данным FLOW. Вызывается заново при обновлении. */
+function renderFlow(FLOW){
+  var D = FLOW, S = D.summary;
+  var MON = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+  var MON_GEN = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+  var WD = ['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
+  var ST = {good:'хороший', ok:'средний', bad:'плохой'};
+  var DAYST = {good:'выигран', ok:'средний', bad:'проигран', today:'в процессе', rest:'выходной', empty:'нет задач', future:'впереди'};
+  var fmt = function(n){ return Math.round(n).toLocaleString('ru-RU'); };
+  var $ = function(id){ return document.getElementById(id); };
+  var byDate = {}; D.days.forEach(function(d, i){ d.i = i; byDate[d.date] = d; });
+
+  var selDay = byDate[D.today] || D.days[D.days.length - 1];
+  var selMon = Number(selDay.date.slice(5,7)) - 1;
+
+  function bar(el, p, marks){
+    el.innerHTML = '';
+    var i = document.createElement('i'); i.style.width = (Math.max(0, Math.min(1, p)) * 100) + '%'; el.appendChild(i);
+    (marks || []).forEach(function(m){ var b = document.createElement('b'); b.style.left = (m * 100) + '%'; el.appendChild(b); });
+  }
+  function pill(el, st, text){ el.className = 'pill s-' + st; el.textContent = text; }
+
+  $('year').textContent = D.year;
+  $('updated').textContent = D.updated || '';
+  var tab = D.tab === 'fin' ? 'fin' : 'tasks';
+  function refreshHref(){ return window.APP_URL ? APP_URL + '?key=' + encodeURIComponent(APP_KEY) + '&refresh=1&tab=' + tab : '#'; }
+  $('refresh').onclick = function(e){
+    if (window.onFlowRefresh){ e.preventDefault(); window.onFlowRefresh(tab); }
+    else if (!window.APP_URL){ e.preventDefault(); location.reload(); }
+    else { this.href = refreshHref(); }
+  };
+  function showTab(t){
+    tab = t;
+    $('tabTasks').style.display = t === 'tasks' ? '' : 'none';
+    $('tabFin').style.display = t === 'fin' ? '' : 'none';
+    $('tabBtnTasks').className = t === 'tasks' ? 'on' : '';
+    $('tabBtnFin').className = t === 'fin' ? 'on' : '';
+    $('refresh').href = refreshHref();
+  }
+  $('tabBtnTasks').onclick = function(){ showTab('tasks'); };
+  $('tabBtnFin').onclick = function(){ showTab('fin'); };
+  $('xp').textContent = fmt(S.xp);
+  $('level').textContent = S.level;
+  $('lvl2').textContent = S.level;
+  $('wl').textContent = S.daysWon + ' / ' + S.daysLost;
+  $('streak').textContent = S.streak + ' дн.';
+  pill($('yearStatus'), S.status, ST[S.status] + ' год');
+  bar($('yearBar'), S.xp / S.yearMax, [D.config.yearOk / S.yearMax, D.config.yearGood / S.yearMax]);
+  $('yearPct').textContent = Math.round(S.progressGood * 100) + '% к хорошему году';
+  $('yearTo').textContent = S.toGood ? 'ещё ' + fmt(S.toGood) : 'цель года взята';
+  $('lvlTo').textContent = 'до ' + (S.level + 1) + '-го: ' + fmt(S.toNextLevel) + ' XP';
+  bar($('lvlBar'), S.levelProgress);
+  Array.prototype.forEach.call(document.querySelectorAll('.cfgGood'), function(e){ e.textContent = D.config.dayGood; });
+  Array.prototype.forEach.call(document.querySelectorAll('.cfgOk'), function(e){ e.textContent = D.config.dayOk; });
+
+  function renderDay(){
+    var d = selDay, dt = new Date(d.date + 'T12:00:00');
+    var head = (d.date === D.today ? 'Сегодня, ' : '') + dt.getDate() + ' ' + MON_GEN[dt.getMonth()];
+    $('dayTitle').textContent = head;
+    $('daySub').textContent = WD[d.weekday] + ' · ' + d.score + ' / ' + (d.max || 170) + ' · ' + DAYST[d.status];
+    var den = Math.max(170, d.max); bar($('dayBar'), d.score / den, [D.config.dayOk / den, D.config.dayGood / den]);
+    var box = $('dayTasks'); box.innerHTML = '';
+    if (!d.tasks.length){
+      var p = document.createElement('div'); p.className = 'empty-msg';
+      p.textContent = d.rest ? 'Выходной — задач нет.' : 'На этот день задач нет. Добавьте их в Google Tasks с этой датой.';
+      box.appendChild(p);
+    }
+    d.tasks.forEach(function(t){
+      var row = document.createElement('div'); row.className = 'task' + (t.done ? '' : ' nd');
+      var c = document.createElement('span'); c.className = 'chk ' + (t.done ? 'y' : 'n'); c.textContent = t.done ? '✓' : '';
+      var tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = t.time || '';
+      var tt = document.createElement('span'); tt.className = 't'; tt.textContent = t.title;
+      var pp = document.createElement('span'); pp.className = 'p'; pp.textContent = (t.done ? '+' : '') + t.points;
+      row.appendChild(c); if (t.time) row.appendChild(tm); row.appendChild(tt); row.appendChild(pp); box.appendChild(row);
+    });
+    $('dPrev').disabled = d.i === 0; $('dNext').disabled = d.i === D.days.length - 1;
+  }
+
+  function renderMonth(){
+    var mo = D.months[selMon];
+    $('monTitle').textContent = MON[selMon] + ' · ' + fmt(mo.points);
+    $('monSub').textContent = (mo.status ? ST[mo.status] + ' месяц' + (Number(D.today.slice(5,7)) - 1 === selMon ? ' (пока)' : '') + ' · ' : '') + 'выиграно ' + mo.won + ', проиграно ' + mo.lost;
+    var cal = $('cal'); cal.innerHTML = '';
+    ['пн','вт','ср','чт','пт','сб','вс'].forEach(function(w){ var e = document.createElement('div'); e.className = 'wd'; e.textContent = w; cal.appendChild(e); });
+    var first = new Date(Date.UTC(D.year, selMon, 1)).getUTCDay();
+    var off = (first + 6) % 7;
+    for (var k = 0; k < off; k++){ var b = document.createElement('div'); b.className = 'cell blank'; cal.appendChild(b); }
+    D.days.forEach(function(d){
+      if (Number(d.date.slice(5,7)) - 1 !== selMon) return;
+      var c = document.createElement('button');
+      c.className = 'cell s-' + d.status + (d === selDay ? ' sel' : '');
+      c.setAttribute('aria-label', d.date + ': ' + d.score + ' очков, ' + DAYST[d.status]);
+      var n = document.createElement('span'); n.className = 'n'; n.textContent = Number(d.date.slice(8));
+      c.appendChild(n);
+      if (d.planned){ var s = document.createElement('span'); s.className = 'sc'; s.textContent = d.score; c.appendChild(s); }
+      c.onclick = function(){ selDay = d; renderDay(); renderMonth(); };
+      cal.appendChild(c);
+    });
+    $('mPrev').disabled = selMon === 0; $('mNext').disabled = selMon === 11;
+  }
+
+  function renderYear(){
+    var box = $('yearMap'); box.innerHTML = '';
+    D.months.forEach(function(mo, m){
+      var r = document.createElement('div'); r.className = 'yr';
+      var l = document.createElement('span'); l.className = 'lbl'; l.textContent = MON[m].slice(0,3);
+      var st = document.createElement('div'); st.className = 'strip';
+      D.days.forEach(function(d){
+        if (Number(d.date.slice(5,7)) - 1 !== m) return;
+        var c = document.createElement('span'); c.className = 's-' + d.status; c.title = d.date + ': ' + d.score; st.appendChild(c);
+      });
+      var p = document.createElement('span'); p.className = 'pts'; p.textContent = mo.points ? fmt(mo.points) : '—';
+      r.onclick = function(){ selMon = m; renderMonth(); $('monTitle').scrollIntoView({behavior:'smooth', block:'center'}); };
+      r.appendChild(l); r.appendChild(st); r.appendChild(p); box.appendChild(r);
+    });
+  }
+
+  $('dPrev').onclick = function(){ if (selDay.i > 0){ selDay = D.days[selDay.i - 1]; selMon = Number(selDay.date.slice(5,7)) - 1; renderDay(); renderMonth(); } };
+  $('dNext').onclick = function(){ if (selDay.i < D.days.length - 1){ selDay = D.days[selDay.i + 1]; selMon = Number(selDay.date.slice(5,7)) - 1; renderDay(); renderMonth(); } };
+  $('mPrev').onclick = function(){ if (selMon > 0){ selMon--; renderMonth(); } };
+  $('mNext').onclick = function(){ if (selMon < 11){ selMon++; renderMonth(); } };
+
+  /* ---------- Финансы ---------- */
+  var F = D.finance;
+  var finMon = Number(D.today.slice(5,7)) - 1;
+  var rub = function(n){ return fmt(n) + ' ₽'; };
+  function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  function renderFin(){
+    var body = $('finBody'); body.innerHTML = '';
+    if (!F || F.error){
+      $('finTitle').textContent = 'Финансы';
+      $('finSub').textContent = '';
+      var c = el('div', 'card'); c.appendChild(el('div', 'empty-msg', F && F.error ? 'Не удалось прочитать файл: ' + F.error : 'Финансы отключены в настройках скрипта.'));
+      body.appendChild(c); $('fPrev').disabled = $('fNext').disabled = true; return;
+    }
+    var m = F.months[finMon];
+    var saldo = m.income.fact - m.expense.fact;
+    $('finTitle').textContent = MON[finMon] + ' ' + F.year;
+    $('finSub').textContent = 'из файла, обновлено ' + (F.updated || '');
+    $('fPrev').disabled = finMon === 0; $('fNext').disabled = finMon === 11;
+
+    var tiles = el('div', 'tiles');
+    function tile(label, val, sub, cls){
+      var t = el('div', 'tile fin-tile'); t.appendChild(el('div', 'l', label));
+      t.appendChild(el('div', 'v' + (cls ? ' ' + cls : ''), val)); if (sub) t.appendChild(el('div', 'sub', sub)); tiles.appendChild(t);
+    }
+    tile('Доходы', rub(m.income.fact), m.income.plan ? 'план ' + rub(m.income.plan) : '');
+    tile('Расходы', rub(m.expense.fact), m.expense.plan ? 'план ' + rub(m.expense.plan) : '');
+    tile('Инвестиции', rub(m.invest.fact), m.passive.fact ? 'пассивный доход ' + rub(m.passive.fact) : '');
+    tile('Доходы − расходы', (saldo > 0 ? '+' : '') + rub(saldo), m.balance ? 'баланс ' + rub(m.balance) : '', saldo >= 0 ? 'pos' : 'neg');
+    body.appendChild(tiles);
+
+    var card = el('div', 'card');
+    var hd = el('div', 'row'); hd.appendChild(el('h2', '', 'Расходы по статьям')); hd.appendChild(el('span', 'muted', 'черта — план'));
+    card.appendChild(hd);
+    var cats = m.categories.filter(function(k){ return k.fact || k.plan; }).sort(function(a, b){ return b.fact - a.fact; });
+    var maxV = cats.reduce(function(s, k){ return Math.max(s, k.fact, k.plan); }, 1);
+    var list = el('div'); list.style.marginTop = '8px';
+    if (!cats.length) list.appendChild(el('div', 'empty-msg', 'В этом месяце расходов нет.'));
+    cats.forEach(function(k){
+      var r = el('div', 'cat'), top = el('div', 'row');
+      top.appendChild(el('span', 'nm', k.name));
+      var over = k.plan && k.fact > k.plan;
+      top.appendChild(el('span', 'am' + (over ? ' neg' : ''), rub(k.fact) + (over ? ' · выше плана' : '')));
+      var hb = el('div', 'hb'), i = el('i', over ? 'over' : '');
+      i.style.width = (k.fact / maxV * 100) + '%'; hb.appendChild(i);
+      if (k.plan){ var b = el('b'); b.style.left = Math.min(99.5, k.plan / maxV * 100) + '%'; hb.appendChild(b); }
+      r.appendChild(top); r.appendChild(hb); list.appendChild(r);
+    });
+    card.appendChild(list); body.appendChild(card);
+
+    var yc = el('div', 'card');
+    yc.appendChild(el('h2', '', 'По месяцам'));
+    var tb = el('table', 'ft'); var tr = el('tr');
+    ['', 'Доходы', 'Расходы', 'Инвест.', 'Разница'].forEach(function(h){ tr.appendChild(el('th', '', h)); }); tb.appendChild(tr);
+    F.months.forEach(function(mm, idx){
+      if (!mm.income.fact && !mm.expense.fact) return;
+      var row = el('tr', idx === finMon ? 'cur' : ''), d = mm.income.fact - mm.expense.fact;
+      row.appendChild(el('td', '', MON[idx].slice(0,3)));
+      row.appendChild(el('td', '', fmt(mm.income.fact)));
+      row.appendChild(el('td', '', fmt(mm.expense.fact)));
+      row.appendChild(el('td', '', fmt(mm.invest.fact)));
+      row.appendChild(el('td', d >= 0 ? 'pos' : 'neg', (d > 0 ? '+' : '') + fmt(d)));
+      row.style.cursor = 'pointer'; row.onclick = function(){ finMon = idx; renderFin(); window.scrollTo({top:0, behavior:'smooth'}); };
+      tb.appendChild(row);
+    });
+    yc.appendChild(tb); body.appendChild(yc);
+  }
+  $('fPrev').onclick = function(){ if (finMon > 0){ finMon--; renderFin(); } };
+  $('fNext').onclick = function(){ if (finMon < 11){ finMon++; renderFin(); } };
+
+  renderDay(); renderMonth(); renderYear(); renderFin(); showTab(tab);
+}
+</script>
+<script>
+(function(){
+  var KCFG = 'flowmap.cfg', KDATA = 'flowmap.data';
+  var $ = function(id){ return document.getElementById(id); };
+  function getCfg(){ try { return JSON.parse(localStorage.getItem(KCFG) || 'null'); } catch (e) { return null; } }
+  function setCfg(c){ localStorage.setItem(KCFG, JSON.stringify(c)); }
+
+  // Настройки можно передать ссылкой: index.html#u=<ссылка на exec>&k=<ключ>
+  if (location.hash.length > 1){
+    var h = {}; location.hash.slice(1).split('&').forEach(function(p){ var i = p.indexOf('='); if (i > 0) h[p.slice(0, i)] = decodeURIComponent(p.slice(i + 1)); });
+    if (h.u && h.k) setCfg({ u: h.u, k: h.k });
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+
+  function phoneLink(c){ return location.origin + location.pathname + '#u=' + encodeURIComponent(c.u) + '&k=' + encodeURIComponent(c.k); }
+
+  function showBoot(html, isErr){
+    $('app').hidden = true; $('boot').hidden = false; $('setup').hidden = true; $('bootMsg').hidden = false;
+    $('bootMsg').innerHTML = '';
+    var d = document.createElement('div'); d.className = isErr ? 'err' : 'msg'; d.textContent = html; $('bootMsg').appendChild(d);
+    if (isErr){
+      var b = document.createElement('button'); b.className = 'btn sec'; b.textContent = 'Изменить настройки';
+      b.onclick = showSetup; $('bootMsg').appendChild(b);
+      var r = document.createElement('button'); r.className = 'btn sec'; r.textContent = 'Повторить'; r.style.marginLeft = '8px';
+      r.onclick = function(){ load(false, 'tasks'); }; $('bootMsg').appendChild(r);
+    }
+  }
+  function showSetup(){
+    var c = getCfg() || {};
+    $('app').hidden = true; $('boot').hidden = false; $('setup').hidden = false; $('bootMsg').hidden = true;
+    $('cfgUrl').value = c.u || ''; $('cfgKey').value = c.k || '';
+    if (c.u && c.k){ $('phoneLink').hidden = false; $('phoneLinkText').textContent = phoneLink(c); }
+  }
+  $('cfgSave').onclick = function(){
+    var u = $('cfgUrl').value.trim(), k = $('cfgKey').value.trim();
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)){ alert('Ссылка должна начинаться с https://script.google.com/ и заканчиваться на /exec'); return; }
+    if (!k){ alert('Введите ключ'); return; }
+    setCfg({ u: u, k: k });
+    $('phoneLink').hidden = false; $('phoneLinkText').textContent = phoneLink({ u: u, k: k });
+    $('setup').hidden = true; $('bootMsg').hidden = false;
+    load(false, 'tasks');
+  };
+  $('copyLink').onclick = function(){
+    var t = $('phoneLinkText').textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(
+      function(){ $('copyLink').textContent = 'Скопировано'; },
+      function(){ prompt('Скопируйте ссылку:', t); });
+  };
+
+  function draw(data, tab){
+    data.tab = tab;
+    $('boot').hidden = true; $('app').hidden = false;
+    renderFlow(data);
+  }
+
+  var busy = false;
+  function load(refresh, tab){
+    var c = getCfg();
+    if (!c){ showSetup(); return; }
+    if (busy) return; busy = true;
+    var upd = $('updated'); if (!$('app').hidden) upd.textContent = 'обновляю…';
+    var url = c.u + '?api=1&key=' + encodeURIComponent(c.k) + (refresh ? '&refresh=1' : '') + '&t=' + Date.now();
+    fetch(url).then(function(r){
+      if (!r.ok) throw new Error('Скрипт ответил ошибкой ' + r.status);
+      return r.text();
+    }).then(function(txt){
+      var data;
+      try { data = JSON.parse(txt); }
+      catch (e) { throw new Error('Скрипт вернул не данные, а страницу. Проверьте, что в развёртывании доступ «Все» и ссылка заканчивается на /exec.'); }
+      if (data.error) throw new Error(data.error);
+      try { localStorage.setItem(KDATA, JSON.stringify(data)); } catch (e) {}
+      draw(data, tab);
+    }).catch(function(err){
+      var msg = (err && err.message) || String(err);
+      var net = /Failed to fetch|NetworkError|Load failed/i.test(msg);
+      if (net) msg = 'Нет связи со скриптом. Проверьте интернет и что в развёртывании доступ «Все».';
+      if (net && !$('app').hidden){ upd.textContent = 'нет связи, показаны прошлые данные'; if (refresh) alert(msg); }
+      else showBoot(msg, true);
+    }).then(function(){ busy = false; });
+  }
+  window.onFlowRefresh = function(tab){ load(true, tab); };
+
+  // Сначала — последние сохранённые данные (открывается мгновенно), потом свежие.
+  var cached = null; try { cached = JSON.parse(localStorage.getItem(KDATA) || 'null'); } catch (e) {}
+  if (cached && getCfg()) draw(cached, 'tasks');
+  load(false, 'tasks');
+
+  // Ссылка «настройки» в шапке
+  var hdr = document.querySelector('#app header .muted');
+  if (hdr){ var a = document.createElement('a'); a.href = '#'; a.className = 'setlink'; a.textContent = '⚙'; a.setAttribute('aria-label', 'Настройки');
+    a.onclick = function(e){ e.preventDefault(); showSetup(); }; hdr.appendChild(a); }
+})();
+</script>
+</body>
+</html>
