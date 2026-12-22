@@ -584,7 +584,7 @@ function renderFlow(FLOW){
     }).catch(function(err){
       var msg = (err && err.message) || String(err);
       var net = /Failed to fetch|NetworkError|Load failed/i.test(msg);
-      if (net) msg = 'Нет связи со скриптом. Проверьте интернет и что в развёртывании доступ «Все».';
+      if (net) msg = 'Скрипт не отдал данные. Проверьте интернет, а в Apps Script — что в развёртывании выбрана новая версия и доступ «Все».';
       if (net && !$('app').hidden){ upd.textContent = 'нет связи, показаны прошлые данные'; if (refresh) alert(msg); }
       else showBoot(msg, true);
     }).then(function(){ busy = false; });
