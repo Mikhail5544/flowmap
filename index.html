@@ -73,7 +73,7 @@ a{color:var(--accent);text-decoration:none}
 .strip span{aspect-ratio:1;border-radius:2px}
 .legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .empty-msg{color:var(--muted);font-size:13px;padding:6px 0}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--track);border-radius:10px;padding:3px;margin-bottom:12px}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;background:var(--track);border-radius:10px;padding:3px;margin-bottom:12px}
 .tabs button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:14px;padding:7px 0;border-radius:8px}
 .tabs button.on{background:var(--card);color:var(--text);font-weight:600}
 .task .tm{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:38px}
@@ -95,6 +95,28 @@ table.ft th{color:var(--muted);font-weight:500;text-align:right;padding:4px 2px}
 table.ft th:first-child,table.ft td:first-child{text-align:left}
 table.ft td{text-align:right;padding:5px 2px;border-top:1px solid var(--line)}
 table.ft tr.cur td{font-weight:600}
+.task .no{min-width:0}
+.linkbtn{border:0;background:transparent;color:var(--accent);font:inherit;font-size:13px;padding:6px 0;white-space:nowrap}
+.sec{padding:0}
+.sec>summary{list-style:none;cursor:pointer;padding:14px;font-size:16px;font-weight:600;display:flex;justify-content:space-between;gap:8px}
+.sec>summary::-webkit-details-marker{display:none}
+.sec>summary::after{content:'›';color:var(--muted);transition:transform .15s}
+.sec[open]>summary::after{transform:rotate(90deg)}
+.doc{padding:0 14px 14px;overflow-wrap:anywhere}
+.doc p{margin:0 0 9px;white-space:pre-line}
+.doc h3{font-size:15px;font-weight:600;color:var(--accent);margin:18px 0 8px}
+.doc h4{font-size:14px;font-weight:600;margin:14px 0 6px}
+.doc h3:first-child,.doc h4:first-child{margin-top:0}
+.doc .li{display:grid;grid-template-columns:22px 1fr;margin:0 0 7px}
+.doc .li>span:first-child{color:var(--muted);font-variant-numeric:tabular-nums}
+.doc .li>span:last-child{white-space:pre-line}
+.doc img{display:block;width:100%;height:auto;border-radius:10px;margin:4px 0 12px}
+.doc .tw{overflow-x:auto;margin:0 0 12px}
+.doc table{border-collapse:collapse;font-size:12px;width:100%;overflow-wrap:normal}
+.doc th,.doc td{text-align:left;vertical-align:top;padding:6px 8px 6px 0;border-top:1px solid var(--line);white-space:pre-line}
+.doc th{border-top:0;color:var(--muted);font-weight:500}
+.doc td:first-child{font-weight:600}
+.foot{text-align:center;padding:4px 0 0;font-size:11px}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -143,6 +165,7 @@ table.ft tr.cur td{font-weight:600}
   <div class="tabs" role="tablist">
     <button id="tabBtnTasks" role="tab">Задачи</button>
     <button id="tabBtnFin" role="tab">Финансы</button>
+    <button id="tabBtnGoals" role="tab">Цели</button>
   </div>
 
   <div id="tabTasks">
@@ -200,6 +223,12 @@ table.ft tr.cur td{font-weight:600}
     </div>
     <div id="finBody"></div>
   </div>
+
+  <div id="tabGoals" style="display:none">
+    <div class="row" style="margin-bottom:8px"><span class="muted" id="goalSub"></span><button class="linkbtn" id="goalAll"></button></div>
+    <div id="goalBody"></div>
+  </div>
+  <div class="muted foot" id="foot"></div>
 </div>
 
 <script>
@@ -215,8 +244,13 @@ function renderFlow(FLOW){
   var $ = function(id){ return document.getElementById(id); };
   var byDate = {}; D.days.forEach(function(d, i){ d.i = i; byDate[d.date] = d; });
 
-  var selDay = byDate[D.today] || D.days[D.days.length - 1];
-  var selMon = Number(selDay.date.slice(5,7)) - 1;
+  // Что было выбрано до обновления данных: фоновое обновление не должно сбивать экран
+  var K = window.FLOW_STATE = window.FLOW_STATE || {};
+  if (K.today !== D.today || K.year !== D.year) K.day = K.mon = K.fin = null;
+  K.today = D.today; K.year = D.year;
+
+  var selDay = byDate[K.day] || byDate[D.today] || D.days[D.days.length - 1];
+  var selMon = K.mon != null ? K.mon : Number(selDay.date.slice(5,7)) - 1;
 
   function bar(el, p, marks){
     el.innerHTML = '';
@@ -227,7 +261,7 @@ function renderFlow(FLOW){
 
   $('year').textContent = D.year;
   $('updated').textContent = D.updated || '';
-  var tab = D.tab === 'fin' ? 'fin' : 'tasks';
+  var tab = K.tab || (D.tab === 'fin' || D.tab === 'goals' ? D.tab : 'tasks');
   function refreshHref(){ return window.APP_URL ? APP_URL + '?key=' + encodeURIComponent(APP_KEY) + '&refresh=1&tab=' + tab : '#'; }
   $('refresh').onclick = function(e){
     if (window.onFlowRefresh){ e.preventDefault(); window.onFlowRefresh(tab); }
@@ -235,15 +269,19 @@ function renderFlow(FLOW){
     else { this.href = refreshHref(); }
   };
   function showTab(t){
-    tab = t;
+    tab = K.tab = t;
     $('tabTasks').style.display = t === 'tasks' ? '' : 'none';
     $('tabFin').style.display = t === 'fin' ? '' : 'none';
+    $('tabGoals').style.display = t === 'goals' ? '' : 'none';
+    $('tabBtnGoals').className = t === 'goals' ? 'on' : '';
+    if (t === 'goals') loadImages();
     $('tabBtnTasks').className = t === 'tasks' ? 'on' : '';
     $('tabBtnFin').className = t === 'fin' ? 'on' : '';
     $('refresh').href = refreshHref();
   }
   $('tabBtnTasks').onclick = function(){ showTab('tasks'); };
   $('tabBtnFin').onclick = function(){ showTab('fin'); };
+  $('tabBtnGoals').onclick = function(){ showTab('goals'); };
   $('xp').textContent = fmt(S.xp);
   $('level').textContent = S.level;
   $('lvl2').textContent = S.level;
@@ -259,6 +297,7 @@ function renderFlow(FLOW){
   Array.prototype.forEach.call(document.querySelectorAll('.cfgOk'), function(e){ e.textContent = D.config.dayOk; });
 
   function renderDay(){
+    K.day = selDay.date === D.today ? null : selDay.date;
     var d = selDay, dt = new Date(d.date + 'T12:00:00');
     var head = (d.date === D.today ? 'Сегодня, ' : '') + dt.getDate() + ' ' + MON_GEN[dt.getMonth()];
     $('dayTitle').textContent = head;
@@ -273,15 +312,16 @@ function renderFlow(FLOW){
     d.tasks.forEach(function(t){
       var row = document.createElement('div'); row.className = 'task' + (t.done ? '' : ' nd');
       var c = document.createElement('span'); c.className = 'chk ' + (t.done ? 'y' : 'n'); c.textContent = t.done ? '✓' : '';
-      var tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = t.time || '';
+      var tm = document.createElement('span'); tm.className = 'tm' + (t.time ? '' : ' no'); tm.textContent = (t.num ? t.num + '.' : '') + (t.num && t.time ? ' ' : '') + (t.time || '');
       var tt = document.createElement('span'); tt.className = 't'; tt.textContent = t.title;
       var pp = document.createElement('span'); pp.className = 'p'; pp.textContent = (t.done ? '+' : '') + t.points;
-      row.appendChild(c); if (t.time) row.appendChild(tm); row.appendChild(tt); row.appendChild(pp); box.appendChild(row);
+      row.appendChild(c); if (tm.textContent) row.appendChild(tm); row.appendChild(tt); row.appendChild(pp); box.appendChild(row);
     });
     $('dPrev').disabled = d.i === 0; $('dNext').disabled = d.i === D.days.length - 1;
   }
 
   function renderMonth(){
+    K.mon = selMon;
     var mo = D.months[selMon];
     $('monTitle').textContent = MON[selMon] + ' · ' + fmt(mo.points);
     $('monSub').textContent = (mo.status ? ST[mo.status] + ' месяц' + (Number(D.today.slice(5,7)) - 1 === selMon ? ' (пока)' : '') + ' · ' : '') + 'выиграно ' + mo.won + ', проиграно ' + mo.lost;
@@ -327,7 +367,7 @@ function renderFlow(FLOW){
 
   /* ---------- Финансы ---------- */
   var F = D.finance;
-  var finMon = Number(D.today.slice(5,7)) - 1;
+  var finMon = K.fin != null ? K.fin : Number(D.today.slice(5,7)) - 1;
   var rub = function(n){ return fmt(n) + ' ₽'; };
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
@@ -339,10 +379,11 @@ function renderFlow(FLOW){
       var c = el('div', 'card'); c.appendChild(el('div', 'empty-msg', F && F.error ? 'Не удалось прочитать файл: ' + F.error : 'Финансы отключены в настройках скрипта.'));
       body.appendChild(c); $('fPrev').disabled = $('fNext').disabled = true; return;
     }
+    K.fin = finMon;
     var m = F.months[finMon];
     var saldo = m.income.fact - m.expense.fact;
     $('finTitle').textContent = MON[finMon] + ' ' + F.year;
-    $('finSub').textContent = 'из файла, обновлено ' + (F.updated || '');
+    $('finSub').textContent = 'файл изменён ' + (F.updated || '') + (F.warn ? ' · не удалось обновить: ' + F.warn : '');
     $('fPrev').disabled = finMon === 0; $('fNext').disabled = finMon === 11;
 
     var tiles = el('div', 'tiles');
@@ -395,7 +436,73 @@ function renderFlow(FLOW){
   $('fPrev').onclick = function(){ if (finMon > 0){ finMon--; renderFin(); } };
   $('fNext').onclick = function(){ if (finMon < 11){ finMon++; renderFin(); } };
 
-  renderDay(); renderMonth(); renderYear(); renderFin(); showTab(tab);
+  /* ---------- Цели (текст документа Word) ---------- */
+  var G = D.goals;
+  function rich(node, r){ r.forEach(function(x){ if (typeof x === 'string') node.appendChild(document.createTextNode(x)); else node.appendChild(el('b', '', x[0])); }); return node; }
+  function flat(b){ return (b.r || []).map(function(x){ return typeof x === 'string' ? x : x[0]; }).join(''); }
+
+  function renderGoals(){
+    var body = $('goalBody');
+    if (!G || G.error){
+      K.goalsVer = null; body.innerHTML = ''; $('goalSub').textContent = ''; $('goalAll').style.display = 'none';
+      var c = el('div', 'card'); c.appendChild(el('div', 'empty-msg', G && G.error ? 'Не удалось прочитать документ: ' + G.error : 'Цели отключены в настройках скрипта.'));
+      body.appendChild(c); return;
+    }
+    $('goalSub').textContent = 'документ изменён ' + (G.updated || '') + (G.warn ? ' · не удалось обновить: ' + G.warn : '');
+    if (K.goalsVer === G.ver) return;          // документ тот же — не сворачиваем открытые разделы
+    K.goalsVer = G.ver; body.innerHTML = ''; $('goalAll').style.display = '';
+
+    // Разделы — по крупным заголовкам документа (Название и Заголовок 1)
+    var secs = [], cur = null;
+    G.blocks.forEach(function(b, i){
+      var big = b.t === 'h' && b.l < 2;
+      if (big || !cur){
+        cur = { name: big || (b.t === 'p' && flat(b).length < 60) ? flat(b) : 'Главное', items: [] }; secs.push(cur);
+        if (cur.name === flat(b)) return;
+      }
+      cur.items.push(b);
+    });
+    secs.forEach(function(s, i){
+      if (!s.items.length) return;
+      var d = el('details', 'card sec'); d.open = i === 0 || /^цели/i.test(s.name);
+      d.appendChild(el('summary', '', s.name));
+      var box = el('div', 'doc');
+      s.items.forEach(function(b){
+        if (b.t === 'h') box.appendChild(el(b.l === 2 ? 'h3' : 'h4', '', flat(b)));
+        else if (b.t === 'li' || b.t === 'n'){
+          var li = el('div', 'li'); li.appendChild(el('span', '', b.t === 'n' ? b.n : '•')); li.appendChild(rich(el('span'), b.r)); box.appendChild(li);
+        }
+        else if (b.t === 'img'){ var im = el('img'); im.alt = ''; im.setAttribute('data-src', b.src); im.style.display = 'none'; box.appendChild(im); }
+        else if (b.t === 'tbl'){
+          var tw = el('div', 'tw'), tb = el('table');
+          b.rows.forEach(function(r, ri){ var tr = el('tr'); r.forEach(function(x){ tr.appendChild(el(ri ? 'td' : 'th', '', x)); }); tb.appendChild(tr); });
+          tw.appendChild(tb); box.appendChild(tw);
+        }
+        else box.appendChild(rich(el('p'), b.r));
+      });
+      d.appendChild(box);
+      d.addEventListener('toggle', function(){ label(); loadImages(); });
+      body.appendChild(d);
+    });
+    label();
+  }
+  function allSecs(){ return Array.prototype.slice.call(document.querySelectorAll('#goalBody details')); }
+  function label(){ $('goalAll').textContent = allSecs().every(function(d){ return d.open; }) ? 'Свернуть всё' : 'Развернуть всё'; }
+  $('goalAll').onclick = function(){ var s = allSecs(), open = !s.every(function(d){ return d.open; }); s.forEach(function(d){ d.open = open; }); label(); loadImages(); };
+
+  // Картинки тяжёлые, поэтому грузятся отдельно и только в открытых разделах
+  function loadImages(){
+    if (tab !== 'goals' || !window.flowImage) return;
+    Array.prototype.forEach.call(document.querySelectorAll('#goalBody details[open] img[data-src]'), function(im){
+      var src = im.getAttribute('data-src'); im.removeAttribute('data-src');
+      window.flowImage(src, K.goalsVer, function(url){ im.src = url; im.style.display = ''; }, function(){ im.setAttribute('data-src', src); });
+    });
+  }
+
+  var sec = function(ms){ return (ms / 1000).toFixed(1).replace('.', ',') + ' с'; };
+  $('foot').textContent = D.ms ? 'Загрузка: задачи ' + sec(D.ms.tasks) + ' · финансы ' + sec(D.ms.finance) + ' · цели ' + sec(D.ms.goals) : '';
+
+  renderDay(); renderMonth(); renderYear(); renderFin(); renderGoals(); showTab(tab);
 }
 </script>
 <script>
@@ -447,6 +554,8 @@ function renderFlow(FLOW){
       function(){ prompt('Скопируйте ссылку:', t); });
   };
 
+  function readData(){ try { return JSON.parse(localStorage.getItem(KDATA) || 'null'); } catch (e) { return null; } }
+
   function draw(data, tab){
     data.tab = tab;
     $('boot').hidden = true; $('app').hidden = false;
@@ -459,7 +568,8 @@ function renderFlow(FLOW){
     if (!c){ showSetup(); return; }
     if (busy) return; busy = true;
     var upd = $('updated'); if (!$('app').hidden) upd.textContent = 'обновляю…';
-    var url = c.u + '?api=1&key=' + encodeURIComponent(c.k) + (refresh ? '&refresh=1' : '') + '&t=' + Date.now();
+    var old = readData(), gv = old && old.goals && old.goals.ver;
+    var url = c.u + '?api=1&key=' + encodeURIComponent(c.k) + (refresh ? '&refresh=1' : '') + (gv ? '&gv=' + encodeURIComponent(gv) : '') + '&t=' + Date.now();
     fetch(url).then(function(r){
       if (!r.ok) throw new Error('Скрипт ответил ошибкой ' + r.status);
       return r.text();
@@ -468,6 +578,7 @@ function renderFlow(FLOW){
       try { data = JSON.parse(txt); }
       catch (e) { throw new Error('Скрипт вернул не данные, а страницу. Проверьте, что в развёртывании доступ «Все» и ссылка заканчивается на /exec.'); }
       if (data.error) throw new Error(data.error);
+      if (data.goals && data.goals.same) data.goals = old.goals;   // документ не менялся
       try { localStorage.setItem(KDATA, JSON.stringify(data)); } catch (e) {}
       draw(data, tab);
     }).catch(function(err){
@@ -480,8 +591,34 @@ function renderFlow(FLOW){
   }
   window.onFlowRefresh = function(tab){ load(true, tab); };
 
+  // Картинки целей: берём у скрипта один раз, уменьшаем и храним на устройстве
+  var KIMG = 'flowmap.img.';
+  function shrink(url, ok){
+    var im = new Image();
+    im.onload = function(){
+      var k = Math.min(1, 1000 / im.width), cv = document.createElement('canvas');
+      cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+      var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height);
+      ok(cv.toDataURL('image/jpeg', 0.85));
+    };
+    im.onerror = function(){ ok(url); };
+    im.src = url;
+  }
+  window.flowImage = function(src, ver, ok, fail){
+    var c = getCfg(), key = KIMG + ver + '.' + src, have = localStorage.getItem(key);
+    if (have){ ok(have); return; }
+    fetch(c.u + '?api=img&key=' + encodeURIComponent(c.k) + '&src=' + encodeURIComponent(src)).then(function(r){ return r.json(); }).then(function(d){
+      if (!d.img) throw new Error(d.error);
+      shrink(d.img, function(url){
+        Object.keys(localStorage).forEach(function(k){ if (k.indexOf(KIMG) === 0 && k.indexOf(KIMG + ver + '.') !== 0) localStorage.removeItem(k); });
+        try { localStorage.setItem(key, url); } catch (e) {}
+        ok(url);
+      });
+    }).catch(fail);
+  };
+
   // Сначала — последние сохранённые данные (открывается мгновенно), потом свежие.
-  var cached = null; try { cached = JSON.parse(localStorage.getItem(KDATA) || 'null'); } catch (e) {}
+  var cached = readData();
   if (cached && getCfg()) draw(cached, 'tasks');
   load(false, 'tasks');
 
