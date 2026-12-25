@@ -135,6 +135,30 @@ table.ft tr.cur td{font-weight:600}
 #boot .err{color:var(--bad-ink);background:var(--bad);padding:10px;border-radius:10px;font-size:14px}
 #boot code{word-break:break-all;font-size:12px}
 .setlink{margin-left:6px}
+.tabs{grid-template-columns:repeat(4,1fr)!important}
+.tabs button{font-size:13px!important}
+.op-help{margin:6px 0 12px}
+.op-main{width:100%;border:0;border-radius:10px;padding:12px;background:var(--accent);color:var(--card);font:inherit;font-weight:600}
+.op-main:disabled{opacity:.45}
+.op-note{font-size:14px}
+.op-note.err{background:var(--bad);color:var(--bad-ink)}
+.op-list{padding:0 14px 8px}
+.op{padding:10px 0;border-top:1px solid var(--line)}
+.op-top{display:flex;gap:10px;align-items:flex-start}
+.op-top input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--accent)}
+.op-txt{flex:1;min-width:0}
+.op-name{font-size:14px;overflow-wrap:anywhere}
+.op-sum{white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}
+.op-key{margin:7px 0 0 30px;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;text-align:left}
+.op-key.none{color:var(--accent);border-color:var(--accent)}
+.op-why{margin-top:3px}
+.op-bar{position:sticky;bottom:0;padding:10px 0 calc(10px + env(safe-area-inset-bottom));background:var(--bg)}
+.op-pick{position:fixed;inset:0;z-index:9;background:var(--bg);padding:14px;display:flex;flex-direction:column;gap:8px}
+.op-pickhead{display:flex;gap:12px}
+.op-pickhead input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text)}
+.op-opts{overflow-y:auto;flex:1}
+.op-opt{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--text);font:inherit;font-size:14px;padding:12px 2px}
+.op-opt .muted{text-align:right;flex:none;max-width:45%}
 </style>
 </head>
 <body>
@@ -166,6 +190,7 @@ table.ft tr.cur td{font-weight:600}
     <button id="tabBtnTasks" role="tab">Задачи</button>
     <button id="tabBtnFin" role="tab">Финансы</button>
     <button id="tabBtnGoals" role="tab">Цели</button>
+    <button id="tabBtnOps" role="tab">Операции</button>
   </div>
 
   <div id="tabTasks">
@@ -228,6 +253,7 @@ table.ft tr.cur td{font-weight:600}
     <div class="row" style="margin-bottom:8px"><span class="muted" id="goalSub"></span><button class="linkbtn" id="goalAll"></button></div>
     <div id="goalBody"></div>
   </div>
+  <div id="tabOps" style="display:none"><div id="opsBody"></div></div>
   <div class="muted foot" id="foot"></div>
 </div>
 
@@ -270,18 +296,19 @@ function renderFlow(FLOW){
   };
   function showTab(t){
     tab = K.tab = t;
-    $('tabTasks').style.display = t === 'tasks' ? '' : 'none';
-    $('tabFin').style.display = t === 'fin' ? '' : 'none';
-    $('tabGoals').style.display = t === 'goals' ? '' : 'none';
-    $('tabBtnGoals').className = t === 'goals' ? 'on' : '';
+    // «Операции» есть только на отдельной странице (web/), поэтому вкладку может быть не найти
+    [['tasks', 'Tasks'], ['fin', 'Fin'], ['goals', 'Goals'], ['ops', 'Ops']].forEach(function(x){
+      if (!$('tab' + x[1])) return;
+      $('tab' + x[1]).style.display = t === x[0] ? '' : 'none';
+      $('tabBtn' + x[1]).className = t === x[0] ? 'on' : '';
+    });
     if (t === 'goals') loadImages();
-    $('tabBtnTasks').className = t === 'tasks' ? 'on' : '';
-    $('tabBtnFin').className = t === 'fin' ? 'on' : '';
     $('refresh').href = refreshHref();
   }
   $('tabBtnTasks').onclick = function(){ showTab('tasks'); };
   $('tabBtnFin').onclick = function(){ showTab('fin'); };
   $('tabBtnGoals').onclick = function(){ showTab('goals'); };
+  if ($('tabBtnOps')) $('tabBtnOps').onclick = function(){ showTab('ops'); };
   $('xp').textContent = fmt(S.xp);
   $('level').textContent = S.level;
   $('lvl2').textContent = S.level;
@@ -506,6 +533,278 @@ function renderFlow(FLOW){
 }
 </script>
 <script>
+/* Вкладка «Операции»: справка Т-Банка (PDF) разбирается на устройстве, в копию ЗТ уходят
+   только выбранные операции. Собирается в web/index.html скриптом build_web.py.
+   Нужны window.flowPost(action, data) → Promise и #opsBody. */
+(function(){
+  var SKIP = 'не вносить';
+  var S = null;                                     // {ops, info, files}
+  var fmt = function(n){ return Math.abs(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 }); };
+  function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function btn(cls, text, fn){ var b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; }
+  var box = function(){ return document.getElementById('opsBody'); };
+
+  /* ---------- Разбор справки ---------- */
+
+  // items: [{page, x, y, s}] — куски текста с координатами. Чистая функция.
+  function parseStatement(items){
+    // в файле куски идут не по порядку, поэтому читаем сверху вниз, слева направо
+    items = items.slice().sort(function(a, b){ return a.page - b.page || (Math.abs(b.y - a.y) > 2 ? b.y - a.y : a.x - b.x); });
+    var ops = [], all = items.map(function(i){ return i.s; }).join(' ').replace(/\s+/g, ' ');
+    var contract = (/Номер договора:\s*(\d+)/.exec(all) || [])[1] || '';
+    var pages = {}; items.forEach(function(i){ (pages[i.page] = pages[i.page] || []).push(i); });
+    Object.keys(pages).forEach(function(p){
+      var it = pages[p], foot = it.filter(function(i){ return /универсальная лицензия|^Пополнения:/.test(i.s); }).map(function(i){ return i.y; });
+      var top = foot.length ? Math.max.apply(null, foot) + 1 : -1e9;       // y растёт вверх
+      it = it.filter(function(i){ return i.y > top && i.s.trim(); });
+      var starts = it.filter(function(i){ return i.x < 100 && /^\d\d\.\d\d\.\d{4}/.test(i.s.trim()); }).sort(function(a, b){ return b.y - a.y; });
+      starts.forEach(function(st, k){
+        var hi = st.y + 3, lo = k + 1 < starts.length ? starts[k + 1].y + 3 : -1e9;
+        var row = it.filter(function(i){ return i.y <= hi && i.y > lo; }).sort(function(a, b){ return Math.abs(b.y - a.y) > 2 ? b.y - a.y : a.x - b.x; });
+        var col = function(a, b){ return row.filter(function(i){ return i.x >= a && i.x < b; }).map(function(i){ return i.s; }).join(' ').replace(/\s+/g, ' ').trim(); };
+        var d = /(\d\d)\.(\d\d)\.(\d{4})\D+(\d\d:\d\d)/.exec(col(0, 120)), sum = /([+-])\s*([\d\s]+[.,]\d\d)/.exec(col(285, 385));
+        if (!d || !sum) throw new Error('Не разобрал строку справки: ' + col(0, 1000));
+        ops.push({ date: d[3] + '-' + d[2] + '-' + d[1], time: d[4],
+          amount: Number(sum[1] + sum[2].replace(/\s/g, '').replace(',', '.')), desc: col(385, 495).replace(/(\S)- /g, '$1-') });
+      });
+    });
+    if (!ops.length) throw new Error('Не нашёл операций. Нужна «Справка о движении средств» Т-Банка в PDF.');
+    // Сверка с итогами самой справки: если что-то потеряли, не продолжаем
+    var tot = function(re){ var m = re.exec(all); return m ? Number(m[1].replace(/\s/g, '').replace(',', '.')) : null; };
+    var plus = tot(/Пополнения:\s*([\d\s]+[.,]\d\d)/), minus = tot(/Расходы:\s*([\d\s]+[.,]\d\d)/);
+    var got = ops.reduce(function(a, o){ a[o.amount > 0 ? 0 : 1] += Math.abs(o.amount); return a; }, [0, 0]);
+    if (plus == null || minus == null || Math.abs(plus - got[0]) > 0.01 || Math.abs(minus - got[1]) > 0.01)
+      throw new Error('Суммы операций не сошлись с итогами справки, поэтому ничего не вношу.');
+    var same = {};
+    ops.forEach(function(o){
+      var k = [contract, o.date, o.time, o.amount.toFixed(2)].join('|');
+      same[k] = (same[k] || 0) + 1; o.id = k + '|' + same[k]; o.base = whoOf(o.desc);
+      // Переводы людям и на договоры различаем ещё и по сумме: 1000 — репетитор, 1500 — накопления
+      o.who = /^(тел\.|договор) /.test(o.base) ? o.base + ' · ' + Math.abs(o.amount) : o.base;
+    });
+    return { contract: contract, ops: ops };
+  }
+
+  // Постоянная часть названия: по ней запоминается статья
+  function whoOf(desc){
+    var m;
+    if ((m = /номеру телефона\s*(\+?\d+)/i.exec(desc))) return 'тел. ' + m[1];
+    if ((m = /(?:на договор|с договора)\s*(\d+)/i.exec(desc))) return 'договор ' + m[1];
+    m = /(?:Оплата в|операции оплаты)\s+(.+)$/i.exec(desc);
+    var s = (m ? m[1] : desc).toUpperCase();
+    if (m) s = s.replace(/\s+RUS$/, '').replace(/(\S.*)\s+(LIPE\w+|MOSKVA|MOSCOW|KRASNODAR|EKATERINBURG|VOLGOGRAD|VORONEZH|VLADIVOSTOK)$/, '$1');
+    return s.replace(/\s*\b\d{3,}\b\.?/g, '').replace(/[\s.]+$/, '').trim() || s;
+  }
+
+  function readPdf(file){
+    return import('./pdf.min.mjs').then(function(lib){
+      lib.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', location.href).href;
+      return file.arrayBuffer().then(function(buf){ return lib.getDocument({ data: buf, isEvalSupported: false }).promise; });
+    }).then(function(pdf){
+      var items = [], chain = Promise.resolve();
+      for (var n = 1; n <= pdf.numPages; n++) (function(n){
+        chain = chain.then(function(){ return pdf.getPage(n); }).then(function(p){ return p.getTextContent(); }).then(function(t){
+          t.items.forEach(function(i){ if (i.str) items.push({ page: n, x: i.transform[4], y: i.transform[5], s: i.str }); });
+        });
+      })(n);
+      return chain.then(function(){ return parseStatement(items); });
+    });
+  }
+
+  /* ---------- Какая статья ---------- */
+
+  function classify(ops, info){
+    var rows = {}; info.rows.forEach(function(r){ rows[r.key] = r; });
+    var done = {}; info.done.forEach(function(id){ done[id] = true; });
+    var hints = info.hints.map(function(h){ var re = new RegExp(h[1]); var r = info.rows.filter(function(x){ return re.test(x.key); })[0]; return r && [new RegExp(h[0]), r.key]; }).filter(Boolean);
+    var hintOf = function(o){ var h = hints.filter(function(h){ return h[0].test(o.who); })[0]; return h && h[1]; };
+    var hist = {};
+    function add(who, key, n){
+      var h = hist[who] = hist[who] || [], x = h.filter(function(q){ return q.key === key; })[0];
+      if (x) x.n += n; else h.push({ key: key, n: n });
+    }
+    function learn(who, key, n){ add(who, key, n); var b = who.split(' · ')[0]; if (b !== who) add(b, key, n); }
+    info.rules.forEach(function(r){ if (r.key === SKIP || rows[r.key]) learn(r.who, r.key, r.n); });
+
+    ops = ops.filter(function(o){ return !done[o.id]; });
+    ops.forEach(function(o){
+      var m = /^договор (\d+)$/.exec(o.base);
+      o.own = !!(m && info.own.indexOf(m[1]) >= 0);
+      o.back = o.amount > 0 && /^(Отмена|Возврат)/i.test(o.desc);
+      o.hint = hintOf(o); o.have = null; o.key = null; o.sure = false; o.old = !!info.since && o.date <= info.since;
+    });
+
+    // Что уже внесено руками: та же сумма (±1 ₽) и близкий день; сначала самые надёжные совпадения
+    var slots = [];
+    info.cells.forEach(function(c){ c.nums.forEach(function(n){
+      var many = c.nums.filter(function(x){ return x === n; }).length >= 5;      // «=43*10» — поездки за несколько дней
+      slots.push({ d: Date.parse(c.d), key: c.key, n: n, many: many, kind: (rows[c.key] || {}).kind });
+    }); });
+    var fits = function(o, s){
+      var into = s.kind === 'inc' ? o.amount : -o.amount;
+      return !s.used && into * s.n > 0 && Math.abs(Math.abs(s.n) - Math.abs(o.amount)) < 1.01;
+    };
+    var known = function(o, s){ return s.key === o.hint || (hist[o.who] || []).some(function(h){ return h.key === s.key; }); };
+    [[0, 1], [0, 0], [1, 1], [2, 1], [1, 0], [2, 0], [15, 1, 1]].forEach(function(pass){
+      ops.forEach(function(o){
+        if (o.have || o.own) return;
+        var t = Date.parse(o.date);
+        var s = slots.filter(function(s){ return (!pass[2] || s.many) && Math.abs(s.d - t) <= pass[0] * 864e5 && fits(o, s) && (!pass[1] || known(o, s)); })[0];
+        if (s){ s.used = true; o.have = s.key; }
+      });
+    });
+    // Внесённое руками тоже подсказывает статью
+    ops.forEach(function(o){
+      if (!o.have || (o.hint && o.hint !== o.have)) return;      // случайное совпадение суммы не учим
+      learn(o.who, o.have, 1);
+    });
+    ops.forEach(function(o){
+      if (o.have || o.own) return;
+      var exact = hist[o.who], h = (exact || hist[o.base] || []).slice().sort(function(a, b){ return b.n - a.n; }), sum = h.reduce(function(s, x){ return s + x.n; }, 0);
+      if (h.length){ o.key = h[0].key; o.sure = !!exact && (h[0].n >= 2 || h[0].key === o.hint) && h[0].n / sum >= 0.8; }
+      else if (o.hint){ o.key = o.hint; o.sure = true; }
+      o.on = o.sure && !o.old;
+    });
+    return ops;
+  }
+
+  /* ---------- Экран ---------- */
+
+  function start(msg, isErr){
+    var b = box(); b.innerHTML = '';
+    var c = el('div', 'card');
+    c.appendChild(el('h2', '', 'Операции из банка'));
+    c.appendChild(el('div', 'muted op-help', 'В приложении Т-Банка закажите «Справку о движении средств» в PDF и сохраните её. Здесь выберите файл, можно сразу несколько. Файл остаётся на телефоне.'));
+    var inp = el('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf'; inp.multiple = true; inp.id = 'opsFile'; inp.style.display = 'none';
+    inp.onchange = function(){ if (inp.files.length) open(Array.prototype.slice.call(inp.files)); };
+    c.appendChild(inp);
+    c.appendChild(btn('op-main', 'Выбрать справку', function(){ inp.click(); }));
+    c.appendChild(btn('linkbtn', 'Отменить последнюю запись', undo));
+    b.appendChild(c);
+    if (msg) b.insertBefore(note(msg, isErr), c);
+  }
+  function note(text, isErr){ return el('div', 'card op-note' + (isErr ? ' err' : ''), text); }
+  function busy(text){ box().innerHTML = ''; box().appendChild(note(text)); }
+
+  function open(files){
+    busy('Читаю справку…');
+    Promise.all(files.map(readPdf)).then(function(docs){
+      var ops = [], seen = {}; docs.forEach(function(d){ d.ops.forEach(function(o){ if (!seen[o.id]){ seen[o.id] = 1; ops.push(o); } }); });
+      ops.sort(function(a, b){ return a.date + a.time < b.date + b.time ? 1 : -1; });
+      busy('Прочитано операций: ' + ops.length + ', итоги сошлись. Сверяю с таблицей, это может занять до минуты…');
+      var shift = function(d, n){ return new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10); };
+      return window.flowPost('init', { from: shift(ops[ops.length - 1].date, -2), to: shift(ops[0].date, 2), own: docs.map(function(d){ return d.contract; }) })
+        .then(function(info){ S = { info: info, ops: classify(ops, info) }; draw(); });
+    }).catch(function(e){ start(e.message || String(e), true); });
+  }
+
+  function nameOf(key){ return key || 'Выберите статью'; }
+
+  function draw(){
+    var y = window.scrollY, b = box(); b.innerHTML = '';
+    var ask = [], ready = [], old = [], rest = [];
+    S.ops.forEach(function(o){ (o.own || (o.have && !o.force) ? rest : o.old && !o.on ? old : o.sure || o.picked ? ready : ask).push(o); });
+    var go = S.ops.filter(function(o){ return o.on && o.key; });
+    if (!S.ops.length){ start('Все операции из этой справки уже обработаны.'); return; }
+
+    var h = el('div', 'card'), row = el('div', 'row');
+    row.appendChild(el('h2', '', 'Новых операций: ' + (ask.length + ready.length))); row.appendChild(btn('linkbtn', 'Другой файл', function(){ S = null; start(); }));
+    h.appendChild(row);
+    var link = el('a', 'muted', 'Пишу в «' + S.info.name + '»'); link.href = S.info.url; link.target = '_blank'; link.rel = 'noopener'; h.appendChild(link);
+    b.appendChild(h);
+
+    group(b, 'Выберите статью', ask, true); group(b, 'Распознано', ready, true);
+    group(b, 'До ' + S.info.since.slice(8) + '.' + S.info.since.slice(5, 7) + ', в файле не нашёл', old, false); group(b, 'Не требуют записи', rest, false);
+
+    var w = go.filter(function(o){ return o.key !== SKIP; }).length;
+    var bar = el('div', 'op-bar'), m = btn('op-main', w ? 'Записать: ' + w : go.length ? 'Сохранить выбор' : 'Нечего записывать', write);
+    m.disabled = !go.length; bar.appendChild(m); b.appendChild(bar);
+    window.scrollTo(0, y);
+  }
+
+  var opened = {};
+  function group(b, title, ops, show){
+    if (!ops.length) return;
+    var d = el('details', 'card sec'); d.open = title in opened ? opened[title] : show;
+    d.addEventListener('toggle', function(){ opened[title] = d.open; });
+    d.appendChild(el('summary', '', title + ' · ' + ops.length));
+    var list = el('div', 'op-list'); ops.forEach(function(o){ list.appendChild(line(o)); }); d.appendChild(list); b.appendChild(d);
+  }
+
+  function line(o){
+    var r = el('div', 'op'), top = el('div', 'op-top'), id = 'c' + S.ops.indexOf(o), passive = o.own || (o.have && !o.force);
+    if (!passive){
+      var c = el('input'); c.type = 'checkbox'; c.id = id; c.checked = !!(o.on && o.key); c.disabled = !o.key;
+      c.setAttribute('aria-label', 'Записать ' + o.desc); c.onchange = function(){ o.on = c.checked; draw(); }; top.appendChild(c);
+    }
+    var t = el('div', 'op-txt'); t.appendChild(el('div', 'op-name', o.desc.replace(/^Оплата в /, '')));
+    t.appendChild(el('div', 'muted', o.date.slice(8) + '.' + o.date.slice(5, 7) + ' ' + o.time)); top.appendChild(t);
+    top.appendChild(el('div', 'op-sum' + (o.amount > 0 ? ' pos' : ''), (o.amount > 0 ? '+' : '−') + fmt(o.amount) + ' ₽')); r.appendChild(top);
+    if (o.own) r.appendChild(el('div', 'muted op-why', 'перевод между своими счетами'));
+    else if (passive){
+      var why = el('div', 'muted op-why', 'уже в файле: ' + nameOf(o.have) + ' '); why.appendChild(btn('linkbtn', 'записать всё равно', function(){ o.force = true; o.key = o.have; o.picked = true; o.on = true; draw(); })); r.appendChild(why);
+    }
+    else r.appendChild(btn('op-key' + (o.key ? '' : ' none'), o.key === SKIP ? 'Не вносить' : nameOf(o.key), function(){ pick(o); }));
+    return r;
+  }
+
+  function pick(o){
+    var w = el('div', 'op-pick'), head = el('div', 'op-pickhead'), q = el('input'), list = el('div', 'op-opts');
+    q.type = 'search'; q.placeholder = 'Поиск статьи'; q.setAttribute('aria-label', 'Поиск статьи');
+    head.appendChild(q); head.appendChild(btn('linkbtn', 'Закрыть', close)); w.appendChild(head);
+    w.appendChild(el('div', 'muted', o.desc + ' · ' + fmt(o.amount) + ' ₽')); w.appendChild(list);
+    function close(){ w.remove(); document.body.style.overflow = ''; }
+    function choose(key){
+      o.key = key; o.on = true; o.picked = true;
+      // Тот же получатель без статьи — предлагаем то же самое, но не ставим галочку за вас
+      S.ops.forEach(function(x){ if (x.who === o.who && !x.key && !x.own && !x.have) x.key = key; });
+      close(); draw();
+    }
+    var used = {}; S.info.rules.forEach(function(r){ used[r.key] = (used[r.key] || 0) + r.n; }); S.info.cells.forEach(function(c){ used[c.key] = (used[c.key] || 0) + c.nums.length; });
+    function fill(){
+      list.innerHTML = ''; var s = q.value.trim().toLowerCase();
+      if (!s) list.appendChild(btn('op-opt', 'Не вносить', function(){ choose(SKIP); }));
+      var rs = S.info.rows.filter(function(r){ return !s || r.key.toLowerCase().indexOf(s) >= 0; });
+      if (!s) rs = rs.filter(function(r){ return used[r.key]; }).sort(function(a, b){ return used[b.key] - used[a.key]; });
+      rs.slice(0, 60).forEach(function(r){ var x = btn('op-opt', r.name, function(){ choose(r.key); }); x.appendChild(el('span', 'muted', r.sec)); list.appendChild(x); });
+      if (!s) list.appendChild(el('div', 'muted', 'Здесь частые статьи. Остальные — через поиск.'));
+      else if (!rs.length) list.appendChild(el('div', 'muted', 'Такой статьи нет'));
+    }
+    q.oninput = fill; fill(); document.body.appendChild(w); document.body.style.overflow = 'hidden';
+  }
+
+  function write(){
+    var send = [];
+    S.ops.forEach(function(o){
+      var x = { id: o.id, date: o.date, amount: o.amount, desc: o.desc };
+      if (o.own) x.mode = 'skip';
+      else if (o.have && !o.force){ x.mode = 'have'; x.key = o.have; if (!o.hint || o.hint === o.have) x.who = o.who; }
+      else if (o.on && o.key === SKIP){ x.mode = 'skip'; x.who = o.who; x.picked = o.picked; }
+      else if (o.on && o.key){ x.mode = 'write'; x.key = o.key; x.who = o.who; x.picked = o.picked; }
+      else return;
+      send.push(x);
+    });
+    var left = S.ops.filter(function(o){ return !o.old; }).length - send.filter(function(x){ return x.date > S.info.since; }).length;
+    busy('Записываю…');
+    window.flowPost('write', { ops: send }).then(function(r){
+      S = null;
+      start('Записано операций: ' + r.written + ', ячеек изменено: ' + r.cells.length + '.' + (left ? ' Осталось без статьи: ' + left + '. Выберите справку ещё раз, чтобы их разобрать.' : '') +
+        (r.errors.length ? ' Не записано: ' + r.errors.join('; ') : ''), r.errors.length > 0);
+    }).catch(function(e){ start('Ответ о записи не пришёл: ' + (e.message || e) + '. Выберите справку ещё раз: то, что успело записаться, второй раз не внесётся.', true); });
+  }
+
+  function undo(){
+    if (!confirm('Отменить последнюю запись операций?')) return;
+    busy('Отменяю…');
+    window.flowPost('undo', {}).then(function(r){ start('Отменено операций: ' + r.undone + '.' + (r.kept ? ' Не тронул: ' + r.kept + ', эти ячейки вы меняли после записи.' : '')); })
+      .catch(function(e){ start(e.message || String(e), true); });
+  }
+
+  window.flowOps = { parseStatement: parseStatement, classify: classify, whoOf: whoOf, readPdf: readPdf, state: function(){ return S; } };
+  start();
+})();
+</script>
+<script>
 (function(){
   var KCFG = 'flowmap.cfg', KDATA = 'flowmap.data';
   var $ = function(id){ return document.getElementById(id); };
@@ -584,11 +883,20 @@ function renderFlow(FLOW){
     }).catch(function(err){
       var msg = (err && err.message) || String(err);
       var net = /Failed to fetch|NetworkError|Load failed/i.test(msg);
-      if (net) msg = 'Нет связи со скриптом. Проверьте интернет и что в развёртывании доступ «Все».';
+      if (net) msg = 'Скрипт не отдал данные. Проверьте интернет, а в Apps Script — что в развёртывании выбрана новая версия и доступ «Все».';
       if (net && !$('app').hidden){ upd.textContent = 'нет связи, показаны прошлые данные'; if (refresh) alert(msg); }
       else showBoot(msg, true);
     }).then(function(){ busy = false; });
   }
+  // Команды вкладки «Операции»: ключ уходит в теле запроса, а не в адресе
+  window.flowPost = function(action, data){
+    var c = getCfg(), q = Object.assign({ key: c.k, action: action }, data);
+    return fetch(c.u, { method: 'POST', body: JSON.stringify(q) }).then(function(r){ return r.text(); }).then(function(t){
+      var d; try { d = JSON.parse(t); } catch (e) { throw new Error('Скрипт не понял запрос. Проверьте, что в Apps Script опубликована новая версия.'); }
+      if (d.error) throw new Error(d.error);
+      return d;
+    });
+  };
   window.onFlowRefresh = function(tab){ load(true, tab); };
 
   // Картинки целей: берём у скрипта один раз, уменьшаем и храним на устройстве
