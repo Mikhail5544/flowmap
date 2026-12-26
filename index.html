@@ -12,6 +12,7 @@
   --today:#b5d4f4; --today-ink:#0c447c;
   --rest:#ecebe7; --empty:#f1f0ec; --future:#ffffff;
   --accent:#534ab7;
+  --sl-deep:#257de0; --sl-light:#f47230; --sl-rem:#00b894;
 }
 @media (prefers-color-scheme: dark){
   :root{
@@ -22,6 +23,7 @@
     --today:#185fa5; --today-ink:#e6f1fb;
     --rest:#2a2a28; --empty:#232321; --future:#1f1f1e;
     --accent:#afa9ec;
+    --sl-deep:#338ced; --sl-light:#e76624; --sl-rem:#00a888;
   }
 }
 *{box-sizing:border-box}
@@ -50,6 +52,7 @@ a{color:var(--accent);text-decoration:none}
 .s-empty{background:var(--empty);color:var(--muted)}
 .s-future{background:var(--future);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 .nav{display:flex;align-items:center;gap:6px}
+.nav button:disabled{opacity:.35}
 .nav button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;width:32px;height:32px;font-size:16px}
 .task{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .task:first-child{border-top:0}
@@ -73,8 +76,8 @@ a{color:var(--accent);text-decoration:none}
 .strip span{aspect-ratio:1;border-radius:2px}
 .legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .empty-msg{color:var(--muted);font-size:13px;padding:6px 0}
-.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;background:var(--track);border-radius:10px;padding:3px;margin-bottom:12px}
-.tabs button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:14px;padding:7px 0;border-radius:8px}
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--track);border-radius:10px;padding:3px;margin-bottom:12px}
+.tabs button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;padding:7px 0;border-radius:8px}
 .tabs button.on{background:var(--card);color:var(--text);font-weight:600}
 .task .tm{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:38px}
 .fin-tile .v{font-size:19px}
@@ -116,6 +119,19 @@ table.ft tr.cur td{font-weight:600}
 .doc th,.doc td{text-align:left;vertical-align:top;padding:6px 8px 6px 0;border-top:1px solid var(--line);white-space:pre-line}
 .doc th{border-top:0;color:var(--muted);font-weight:500}
 .doc td:first-child{font-weight:600}
+.big{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}
+.ph{display:flex;gap:2px;height:12px;margin:10px 0 8px}
+.ph i{border-radius:3px;min-width:3px}
+.phl{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;font-size:13px}
+.phl span{display:flex;align-items:center;gap:7px}
+.phl b{margin-left:auto;font-weight:500;font-variant-numeric:tabular-nums}
+.phl i{width:10px;height:10px;border-radius:3px;flex:none}
+.hc{position:relative;display:flex;align-items:flex-end;gap:2px;height:130px;margin-top:12px}
+.hc button{flex:1;min-width:0;height:100%;border:0;background:transparent;padding:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;font:inherit;font-size:10px;color:var(--muted);cursor:pointer}
+.hc button i{width:62%;max-width:20px;border-radius:4px 4px 0 0;background:var(--accent);opacity:.45}
+.hc button.on i{opacity:1}
+.hc button.on{color:var(--text);font-weight:600}
+.hc .gl{position:absolute;left:0;right:0;border-top:1px dashed var(--muted);opacity:.6;pointer-events:none}
 .foot{text-align:center;padding:4px 0 0;font-size:11px}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
@@ -135,8 +151,8 @@ table.ft tr.cur td{font-weight:600}
 #boot .err{color:var(--bad-ink);background:var(--bad);padding:10px;border-radius:10px;font-size:14px}
 #boot code{word-break:break-all;font-size:12px}
 .setlink{margin-left:6px}
-.tabs{grid-template-columns:repeat(4,1fr)!important}
-.tabs button{font-size:13px!important}
+.tabs{gap:2px!important}
+.tabs button{font-size:12px!important}
 .op-help{margin:6px 0 12px}
 .op-main{width:100%;border:0;border-radius:10px;padding:12px;background:var(--accent);color:var(--card);font:inherit;font-weight:600}
 .op-main:disabled{opacity:.45}
@@ -190,6 +206,7 @@ table.ft tr.cur td{font-weight:600}
     <button id="tabBtnTasks" role="tab">Задачи</button>
     <button id="tabBtnFin" role="tab">Финансы</button>
     <button id="tabBtnGoals" role="tab">Цели</button>
+    <button id="tabBtnHealth" role="tab">Здоровье</button>
     <button id="tabBtnOps" role="tab">Операции</button>
   </div>
 
@@ -253,6 +270,7 @@ table.ft tr.cur td{font-weight:600}
     <div class="row" style="margin-bottom:8px"><span class="muted" id="goalSub"></span><button class="linkbtn" id="goalAll"></button></div>
     <div id="goalBody"></div>
   </div>
+  <div id="tabHealth" style="display:none"><div id="healthBody"></div></div>
   <div id="tabOps" style="display:none"><div id="opsBody"></div></div>
   <div class="muted foot" id="foot"></div>
 </div>
@@ -272,7 +290,7 @@ function renderFlow(FLOW){
 
   // Что было выбрано до обновления данных: фоновое обновление не должно сбивать экран
   var K = window.FLOW_STATE = window.FLOW_STATE || {};
-  if (K.today !== D.today || K.year !== D.year) K.day = K.mon = K.fin = null;
+  if (K.today !== D.today || K.year !== D.year) K.day = K.mon = K.fin = K.hd = null;
   K.today = D.today; K.year = D.year;
 
   var selDay = byDate[K.day] || byDate[D.today] || D.days[D.days.length - 1];
@@ -287,7 +305,7 @@ function renderFlow(FLOW){
 
   $('year').textContent = D.year;
   $('updated').textContent = D.updated || '';
-  var tab = K.tab || (D.tab === 'fin' || D.tab === 'goals' ? D.tab : 'tasks');
+  var tab = K.tab || (D.tab === 'fin' || D.tab === 'goals' || D.tab === 'health' ? D.tab : 'tasks');
   function refreshHref(){ return window.APP_URL ? APP_URL + '?key=' + encodeURIComponent(APP_KEY) + '&refresh=1&tab=' + tab : '#'; }
   $('refresh').onclick = function(e){
     if (window.onFlowRefresh){ e.preventDefault(); window.onFlowRefresh(tab); }
@@ -297,7 +315,7 @@ function renderFlow(FLOW){
   function showTab(t){
     tab = K.tab = t;
     // «Операции» есть только на отдельной странице (web/), поэтому вкладку может быть не найти
-    [['tasks', 'Tasks'], ['fin', 'Fin'], ['goals', 'Goals'], ['ops', 'Ops']].forEach(function(x){
+    [['tasks', 'Tasks'], ['fin', 'Fin'], ['goals', 'Goals'], ['health', 'Health'], ['ops', 'Ops']].forEach(function(x){
       if (!$('tab' + x[1])) return;
       $('tab' + x[1]).style.display = t === x[0] ? '' : 'none';
       $('tabBtn' + x[1]).className = t === x[0] ? 'on' : '';
@@ -308,6 +326,7 @@ function renderFlow(FLOW){
   $('tabBtnTasks').onclick = function(){ showTab('tasks'); };
   $('tabBtnFin').onclick = function(){ showTab('fin'); };
   $('tabBtnGoals').onclick = function(){ showTab('goals'); };
+  $('tabBtnHealth').onclick = function(){ showTab('health'); };
   if ($('tabBtnOps')) $('tabBtnOps').onclick = function(){ showTab('ops'); };
   $('xp').textContent = fmt(S.xp);
   $('level').textContent = S.level;
@@ -526,10 +545,100 @@ function renderFlow(FLOW){
     });
   }
 
+  /* ---------- Здоровье ---------- */
+  var H = D.health;
+  var hm = function(m){ m = Math.round(m); return Math.floor(m / 60) + ' ч ' + ('0' + m % 60).slice(-2) + ' м'; };
+  var addDay = function(d, n){ return new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10); };
+  var dayName = function(d){ return Number(d.slice(8)) + ' ' + MON_GEN[Number(d.slice(5, 7)) - 1]; };
+
+  function renderHealth(){
+    var body = $('healthBody'); body.innerHTML = '';
+    if (!H || H.error || !H.days.length){
+      var c0 = el('div', 'card'); c0.appendChild(el('h2', '', 'Здоровье'));
+      c0.appendChild(el('div', 'empty-msg', H && H.error ? 'Не удалось прочитать данные: ' + H.error :
+        !H ? 'Вкладка отключена, или в Apps Script опубликована старая версия.' :
+        !H.ready ? 'Запустите в редакторе скрипта функцию setupHealth и подключите приложение HC Webhook.' :
+        'Данных с телефона ещё нет. Откройте HC Webhook и нажмите Sync Now.'));
+      body.appendChild(c0); return;
+    }
+    var by = {}; H.days.forEach(function(d){ by[d.d] = d; });
+    var first = H.days[0].d, sel = K.hd || (by[D.today] ? D.today : H.days[H.days.length - 1].d), x = by[sel] || {};
+    function go(d){ K.hd = d; renderHealth(); }
+
+    var top = el('div', 'card'), row = el('div', 'row'), tt = el('div'), nav = el('div', 'nav');
+    tt.appendChild(el('h2', '', (sel === D.today ? 'Сегодня, ' : '') + dayName(sel)));
+    tt.appendChild(el('div', 'muted', 'данные с телефона: ' + H.last.slice(8, 10) + '.' + H.last.slice(5, 7) + ' ' + H.last.slice(11)));
+    [['‹', 'Предыдущий день', -1, sel <= first], ['›', 'Следующий день', 1, sel >= D.today]].forEach(function(q){
+      var b = el('button', '', q[0]); b.setAttribute('aria-label', q[1]); b.disabled = q[3]; b.onclick = function(){ go(addDay(sel, q[2])); }; nav.appendChild(b);
+    });
+    row.appendChild(tt); row.appendChild(nav); top.appendChild(row); body.appendChild(top);
+
+    function head(card, name, st, text){ var r = el('div', 'row'); r.appendChild(el('h2', '', name)); if (st){ var p = el('span'); pill(p, st, text); r.appendChild(p); } card.appendChild(r); }
+    var g = H.goal, sc = el('div', 'card'), n = x.steps;
+    if (n == null){ head(sc, 'Шаги'); sc.appendChild(el('div', 'empty-msg', 'За этот день данных нет.')); }
+    else {
+      var ok = n >= g.steps;
+      head(sc, 'Шаги', ok ? 'good' : sel === D.today ? 'today' : n >= g.steps * 0.6 ? 'ok' : 'bad', ok ? 'цель выполнена' : sel === D.today ? 'в процессе' : n >= g.steps * 0.6 ? 'средне' : 'мало');
+      sc.appendChild(el('div', 'big', fmt(n)));
+      var br = el('div', 'bar'); bar(br, n / g.steps); sc.appendChild(br);
+      sc.appendChild(el('div', 'muted', ok ? 'цель ' + fmt(g.steps) : 'до цели ' + fmt(g.steps - n) + ' из ' + fmt(g.steps)));
+    }
+    body.appendChild(sc);
+
+    var zc = el('div', 'card'), z = x.sleep;
+    if (!z){ head(zc, 'Сон'); zc.appendChild(el('div', 'empty-msg', 'За эту ночь данных нет.')); }
+    else {
+      head(zc, 'Сон', z.min >= g.good ? 'good' : z.min >= g.low ? 'ok' : 'bad', z.min >= g.good ? 'в норме' : z.min >= g.low ? 'чуть меньше нормы' : 'мало');
+      zc.appendChild(el('div', 'big', hm(z.min)));
+      zc.appendChild(el('div', 'muted', z.bed + ' → ' + z.up + (z.naps ? ' · и ещё сон днём: ' + z.naps : '')));
+      var parts = [['Глубокий', z.deep, '--sl-deep'], ['Лёгкий', z.light, '--sl-light'], ['Быстрый', z.rem, '--sl-rem'], ['Без сна', z.awake, '--muted']];
+      if (z.deep + z.light + z.rem){
+        var ph = el('div', 'ph'), pl = el('div', 'phl');
+        parts.forEach(function(p){
+          if (p[1]){ var i = el('i'); i.style.flex = p[1] + ' 0 0'; i.style.background = 'var(' + p[2] + ')'; ph.appendChild(i); }
+          var s = el('span'), k = el('i'); k.style.background = 'var(' + p[2] + ')'; s.appendChild(k); s.appendChild(document.createTextNode(p[0])); s.appendChild(el('b', '', hm(p[1]))); pl.appendChild(s);
+        });
+        zc.appendChild(ph); zc.appendChild(pl);
+      }
+    }
+    body.appendChild(zc);
+
+    // 14 дней, в которые попадает выбранный
+    var end = addDay(sel, 13) >= D.today ? D.today : addDay(sel, 6), list = [];
+    for (var i = 13; i >= 0; i--) list.push(addDay(end, -i));
+    function chart(name, val, goal, show, goalText){
+      var c = el('div', 'card'), vs = list.map(function(d){ return by[d] ? val(by[d]) : null; });
+      var full = vs.filter(function(v, i){ return v != null && list[i] !== D.today; });
+      var r = el('div', 'row'); r.appendChild(el('h2', '', name));
+      r.appendChild(el('span', 'muted', full.length ? 'в среднем ' + show(full.reduce(function(a, b){ return a + b; }, 0) / full.length) : '')); c.appendChild(r);
+      var max = Math.max.apply(null, vs.concat(goal).map(function(v){ return v || 0; })) * 1.05, box = el('div', 'hc');
+      list.forEach(function(d, i){
+        var b = el('button', d === sel ? 'on' : ''), bar = el('i'); bar.style.height = (vs[i] || 0) / max * 110 + 'px';
+        b.title = dayName(d) + ': ' + (vs[i] == null ? 'нет данных' : show(vs[i])); b.setAttribute('aria-label', b.title);
+        b.appendChild(bar); b.appendChild(el('span', '', String(Number(d.slice(8))))); b.onclick = function(){ go(d); }; box.appendChild(b);
+      });
+      var gl = el('div', 'gl'); gl.style.bottom = (goal / max * 110 + 19) + 'px'; box.appendChild(gl); c.appendChild(box);
+      c.appendChild(el('div', 'muted', 'черта — ' + goalText)); body.appendChild(c);
+    }
+    chart('Шаги за 14 дней', function(d){ return d.steps; }, g.steps, fmt, 'цель ' + fmt(g.steps));
+    chart('Сон за 14 дней', function(d){ return d.sleep && d.sleep.min; }, g.good, hm, 'норма ' + hm(g.good));
+
+    var tc = el('details', 'card sec'); tc.open = !!K.hopen; tc.addEventListener('toggle', function(){ K.hopen = tc.open; });
+    tc.appendChild(el('summary', '', 'Таблица по дням'));
+    var w = el('div', 'doc'), tb = el('table', 'ft'), th = el('tr');
+    ['', 'Шаги', 'Сон', 'Лёг', 'Встал'].forEach(function(q){ th.appendChild(el('th', '', q)); }); tb.appendChild(th);
+    H.days.slice(-30).reverse().forEach(function(d){
+      var tr = el('tr', d.d === sel ? 'cur' : ''), s = d.sleep;
+      [d.d.slice(8) + '.' + d.d.slice(5, 7), d.steps == null ? '—' : fmt(d.steps), s ? hm(s.min) : '—', s ? s.bed : '—', s ? s.up : '—'].forEach(function(q){ tr.appendChild(el('td', '', q)); });
+      tb.appendChild(tr);
+    });
+    w.appendChild(tb); tc.appendChild(w); body.appendChild(tc);
+  }
+
   var sec = function(ms){ return (ms / 1000).toFixed(1).replace('.', ',') + ' с'; };
   $('foot').textContent = D.ms ? 'Загрузка: задачи ' + sec(D.ms.tasks) + ' · финансы ' + sec(D.ms.finance) + ' · цели ' + sec(D.ms.goals) : '';
 
-  renderDay(); renderMonth(); renderYear(); renderFin(); renderGoals(); showTab(tab);
+  renderDay(); renderMonth(); renderYear(); renderFin(); renderGoals(); renderHealth(); showTab(tab);
 }
 </script>
 <script>
@@ -787,7 +896,7 @@ function renderFlow(FLOW){
     var left = S.ops.filter(function(o){ return !o.old; }).length - send.filter(function(x){ return x.date > S.info.since; }).length;
     busy('Записываю…');
     window.flowPost('write', { ops: send }).then(function(r){
-      S = null;
+      S = null; if (window.onFlowChanged) window.onFlowChanged();
       start('Записано операций: ' + r.written + ', ячеек изменено: ' + r.cells.length + '.' + (left ? ' Осталось без статьи: ' + left + '. Выберите справку ещё раз, чтобы их разобрать.' : '') +
         (r.errors.length ? ' Не записано: ' + r.errors.join('; ') : ''), r.errors.length > 0);
     }).catch(function(e){ start('Ответ о записи не пришёл: ' + (e.message || e) + '. Выберите справку ещё раз: то, что успело записаться, второй раз не внесётся.', true); });
@@ -796,7 +905,7 @@ function renderFlow(FLOW){
   function undo(){
     if (!confirm('Отменить последнюю запись операций?')) return;
     busy('Отменяю…');
-    window.flowPost('undo', {}).then(function(r){ start('Отменено операций: ' + r.undone + '.' + (r.kept ? ' Не тронул: ' + r.kept + ', эти ячейки вы меняли после записи.' : '')); })
+    window.flowPost('undo', {}).then(function(r){ if (window.onFlowChanged) window.onFlowChanged(); start('Отменено операций: ' + r.undone + '.' + (r.kept ? ' Не тронул: ' + r.kept + ', эти ячейки вы меняли после записи.' : '')); })
       .catch(function(e){ start(e.message || String(e), true); });
   }
 
@@ -891,13 +1000,16 @@ function renderFlow(FLOW){
   // Команды вкладки «Операции»: ключ уходит в теле запроса, а не в адресе
   window.flowPost = function(action, data){
     var c = getCfg(), q = Object.assign({ key: c.k, action: action }, data);
-    return fetch(c.u, { method: 'POST', body: JSON.stringify(q) }).then(function(r){ return r.text(); }).then(function(t){
+    return fetch(c.u, { method: 'POST', body: JSON.stringify(q) }).catch(function(){
+      throw new Error('Скрипт не ответил. Проверьте интернет, а в Apps Script — что в развёртывании выбрана новая версия и доступ «Все».');
+    }).then(function(r){ return r.text(); }).then(function(t){
       var d; try { d = JSON.parse(t); } catch (e) { throw new Error('Скрипт не понял запрос. Проверьте, что в Apps Script опубликована новая версия.'); }
       if (d.error) throw new Error(d.error);
       return d;
     });
   };
   window.onFlowRefresh = function(tab){ load(true, tab); };
+  window.onFlowChanged = function(){ load(false, 'ops'); };      // записали операции — обновить «Финансы»
 
   // Картинки целей: берём у скрипта один раз, уменьшаем и храним на устройстве
   var KIMG = 'flowmap.img.';
