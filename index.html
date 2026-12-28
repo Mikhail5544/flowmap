@@ -132,6 +132,22 @@ table.ft tr.cur td{font-weight:600}
 .hc button.on i{opacity:1}
 .hc button.on{color:var(--text);font-weight:600}
 .hc .gl{position:absolute;left:0;right:0;border-top:1px dashed var(--muted);opacity:.6;pointer-events:none}
+.years{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);padding:6px 0 calc(6px + env(safe-area-inset-bottom));overflow-x:auto;scrollbar-width:none;text-align:center;white-space:nowrap}
+.years::-webkit-scrollbar{display:none}
+.years button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:15px;padding:8px 16px;border-radius:10px;font-variant-numeric:tabular-nums}
+.years button.on{background:var(--track);color:var(--text);font-weight:600}
+.has-years{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;margin-bottom:12px}
+.seg button{border:1px solid var(--line);background:transparent;color:var(--muted);font:inherit;font-size:13px;padding:7px 0;border-radius:8px}
+.seg button.on{background:var(--card);color:var(--text);font-weight:600}
+details.cat>summary{list-style:none;cursor:pointer}
+details.cat>summary::-webkit-details-marker{display:none}
+details.cat>summary .nm::before{content:'›';display:inline-block;width:14px;color:var(--muted);transition:transform .15s;transform-origin:4px 55%}
+details.cat[open]>summary .nm::before{transform:rotate(90deg)}
+.items{padding:6px 0 2px 14px}
+.it{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:5px 0;border-top:1px solid var(--line)}
+.it .nm{min-width:0;overflow-wrap:anywhere}
+.it .am{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
 .foot{text-align:center;padding:4px 0 0;font-size:11px}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
@@ -175,6 +191,20 @@ table.ft tr.cur td{font-weight:600}
 .op-opts{overflow-y:auto;flex:1}
 .op-opt{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--text);font:inherit;font-size:14px;padding:12px 2px}
 .op-opt .muted{text-align:right;flex:none;max-width:45%}
+.op-sec{padding:12px 0 2px;font-weight:600}
+.op-cat{border-bottom:1px solid var(--line)}
+.op-cat>summary{padding:12px 2px;cursor:pointer;font-size:14px}
+.op-cat .op-opt{padding-left:18px}
+.fa-open{margin-bottom:12px}
+.fa label{display:block;margin:10px 0 4px}
+.fa input,.fa-key{width:100%;min-width:0;font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);text-align:left}
+.fa-key.none{color:var(--accent)}
+.fa .op-main{margin-top:14px}
+.lab{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.lab .nm{min-width:0;overflow-wrap:anywhere}
+.lab .am{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lab .pill{display:inline-block;margin-top:4px}
+.lab-note{margin:0 0 12px}
 </style>
 </head>
 <body>
@@ -263,6 +293,8 @@ table.ft tr.cur td{font-weight:600}
         <div class="nav"><button id="fPrev" aria-label="Предыдущий месяц">‹</button><button id="fNext" aria-label="Следующий месяц">›</button></div>
       </div>
     </div>
+    <div class="seg"><button id="finM">Месяц</button><button id="finY">Весь год</button></div>
+    <div id="finAdd"></div>
     <div id="finBody"></div>
   </div>
 
@@ -270,9 +302,10 @@ table.ft tr.cur td{font-weight:600}
     <div class="row" style="margin-bottom:8px"><span class="muted" id="goalSub"></span><button class="linkbtn" id="goalAll"></button></div>
     <div id="goalBody"></div>
   </div>
-  <div id="tabHealth" style="display:none"><div id="healthBody"></div></div>
+  <div id="tabHealth" style="display:none"><div class="seg"><button id="hsDay">Шаги и сон</button><button id="hsLabs">Анализы</button></div><div id="healthBody"></div><div id="healthFile"></div><div id="healthLabs"></div></div>
   <div id="tabOps" style="display:none"><div id="opsBody"></div></div>
   <div class="muted foot" id="foot"></div>
+  <nav class="years" id="years" aria-label="Год"></nav>
 </div>
 
 <script>
@@ -290,6 +323,7 @@ function renderFlow(FLOW){
 
   // Что было выбрано до обновления данных: фоновое обновление не должно сбивать экран
   var K = window.FLOW_STATE = window.FLOW_STATE || {};
+  var isNow = D.year === Number(D.today.slice(0, 4));      // прошлый год показываем с конца
   if (K.today !== D.today || K.year !== D.year) K.day = K.mon = K.fin = K.hd = null;
   K.today = D.today; K.year = D.year;
 
@@ -306,7 +340,7 @@ function renderFlow(FLOW){
   $('year').textContent = D.year;
   $('updated').textContent = D.updated || '';
   var tab = K.tab || (D.tab === 'fin' || D.tab === 'goals' || D.tab === 'health' ? D.tab : 'tasks');
-  function refreshHref(){ return window.APP_URL ? APP_URL + '?key=' + encodeURIComponent(APP_KEY) + '&refresh=1&tab=' + tab : '#'; }
+  function refreshHref(){ return window.APP_URL ? APP_URL + '?key=' + encodeURIComponent(APP_KEY) + '&refresh=1&year=' + D.year + '&tab=' + tab : '#'; }
   $('refresh').onclick = function(e){
     if (window.onFlowRefresh){ e.preventDefault(); window.onFlowRefresh(tab); }
     else if (!window.APP_URL){ e.preventDefault(); location.reload(); }
@@ -322,12 +356,31 @@ function renderFlow(FLOW){
     });
     if (t === 'goals') loadImages();
     $('refresh').href = refreshHref();
+    // Цели и загрузка справок от года не зависят
+    var show = t !== 'goals' && t !== 'ops';
+    $('years').style.display = show ? '' : 'none';
+    $('years').parentNode.classList.toggle('has-years', show);
+    if (show && $('years').querySelector('.on')) $('years').scrollLeft = $('years').querySelector('.on').offsetLeft - $('years').clientWidth / 2 + 30;
+    if (window.onFlowTab) window.onFlowTab(t, D);
   }
   $('tabBtnTasks').onclick = function(){ showTab('tasks'); };
   $('tabBtnFin').onclick = function(){ showTab('fin'); };
   $('tabBtnGoals').onclick = function(){ showTab('goals'); };
   $('tabBtnHealth').onclick = function(){ showTab('health'); };
   if ($('tabBtnOps')) $('tabBtnOps').onclick = function(){ showTab('ops'); };
+  // Список лет запоминаем: если финансы не прочитались, он приходит неполным
+  K.years = (K.years || []).concat(D.years || [], D.year).filter(function(y, i, a){ return a.indexOf(y) === i; }).sort();
+  $('years').innerHTML = '';
+  K.years.forEach(function(y){
+    var b = document.createElement('button'); b.textContent = y; b.className = y === D.year ? 'on' : '';
+    if (y === D.year) b.setAttribute('aria-current', 'true');
+    b.onclick = function(){
+      if (y === D.year) return;
+      if (window.onFlowYear) window.onFlowYear(y, tab);
+      else if (window.APP_URL) window.open(APP_URL + '?key=' + encodeURIComponent(APP_KEY) + '&year=' + y + '&tab=' + tab, '_top');
+    };
+    $('years').appendChild(b);
+  });
   $('xp').textContent = fmt(S.xp);
   $('level').textContent = S.level;
   $('lvl2').textContent = S.level;
@@ -336,7 +389,7 @@ function renderFlow(FLOW){
   pill($('yearStatus'), S.status, ST[S.status] + ' год');
   bar($('yearBar'), S.xp / S.yearMax, [D.config.yearOk / S.yearMax, D.config.yearGood / S.yearMax]);
   $('yearPct').textContent = Math.round(S.progressGood * 100) + '% к хорошему году';
-  $('yearTo').textContent = S.toGood ? 'ещё ' + fmt(S.toGood) : 'цель года взята';
+  $('yearTo').textContent = !S.toGood ? 'цель года взята' : (isNow ? 'ещё ' : 'не хватило ') + fmt(S.toGood);
   $('lvlTo').textContent = 'до ' + (S.level + 1) + '-го: ' + fmt(S.toNextLevel) + ' XP';
   bar($('lvlBar'), S.levelProgress);
   Array.prototype.forEach.call(document.querySelectorAll('.cfgGood'), function(e){ e.textContent = D.config.dayGood; });
@@ -370,7 +423,7 @@ function renderFlow(FLOW){
     K.mon = selMon;
     var mo = D.months[selMon];
     $('monTitle').textContent = MON[selMon] + ' · ' + fmt(mo.points);
-    $('monSub').textContent = (mo.status ? ST[mo.status] + ' месяц' + (Number(D.today.slice(5,7)) - 1 === selMon ? ' (пока)' : '') + ' · ' : '') + 'выиграно ' + mo.won + ', проиграно ' + mo.lost;
+    $('monSub').textContent = (mo.status ? ST[mo.status] + ' месяц' + (isNow && Number(D.today.slice(5,7)) - 1 === selMon ? ' (пока)' : '') + ' · ' : '') + 'выиграно ' + mo.won + ', проиграно ' + mo.lost;
     var cal = $('cal'); cal.innerHTML = '';
     ['пн','вт','ср','чт','пт','сб','вс'].forEach(function(w){ var e = document.createElement('div'); e.className = 'wd'; e.textContent = w; cal.appendChild(e); });
     var first = new Date(Date.UTC(D.year, selMon, 1)).getUTCDay();
@@ -413,9 +466,12 @@ function renderFlow(FLOW){
 
   /* ---------- Финансы ---------- */
   var F = D.finance;
-  var finMon = K.fin != null ? K.fin : Number(D.today.slice(5,7)) - 1;
+  var finMon = K.fin != null ? K.fin : isNow ? Number(D.today.slice(5,7)) - 1 : 11;
   var rub = function(n){ return fmt(n) + ' ₽'; };
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  // «1.3 Электричество +» → «Электричество»: номера и пометки файла на экране не нужны
+  var itemName = window.flowItemName = function(n){ return n.replace(/^\d+(\.\d+)*\.?\s+(?=\S)/, '').replace(/\s*[+\-]$/, '') || n; };
 
   function renderFin(){
     var body = $('finBody'); body.innerHTML = '';
@@ -426,41 +482,63 @@ function renderFlow(FLOW){
       body.appendChild(c); $('fPrev').disabled = $('fNext').disabled = true; return;
     }
     K.fin = finMon;
-    var m = F.months[finMon];
-    var saldo = m.income.fact - m.expense.fact;
-    $('finTitle').textContent = MON[finMon] + ' ' + F.year;
+    var whole = !!K.finYear;
+    $('finM').className = whole ? '' : 'on'; $('finY').className = whole ? 'on' : '';
+    // o — суммы по месяцам {номер: сумма}; берём выбранный месяц или весь год
+    var pick = function(o){ return whole ? Object.keys(o).reduce(function(s, k){ return s + o[k]; }, 0) : o[finMon] || 0; };
+    var tot = function(k, w){ return whole ? F.months.reduce(function(s, x){ return s + x[k][w]; }, 0) : F.months[finMon][k][w]; };
+    var inc = tot('income', 'fact'), exp = tot('expense', 'fact'), inv = tot('invest', 'fact'), pas = tot('passive', 'fact');
+    var saldo = inc - exp, bal = whole ? 0 : F.months[finMon].balance;
+    $('finTitle').textContent = (whole ? 'Весь ' : MON[finMon] + ' ') + F.year + (whole ? ' год' : '');
     $('finSub').textContent = 'файл изменён ' + (F.updated || '') + (F.warn ? ' · не удалось обновить: ' + F.warn : '');
-    $('fPrev').disabled = finMon === 0; $('fNext').disabled = finMon === 11;
+    $('fPrev').disabled = whole || finMon === 0; $('fNext').disabled = whole || finMon === 11;
 
     var tiles = el('div', 'tiles');
     function tile(label, val, sub, cls){
       var t = el('div', 'tile fin-tile'); t.appendChild(el('div', 'l', label));
       t.appendChild(el('div', 'v' + (cls ? ' ' + cls : ''), val)); if (sub) t.appendChild(el('div', 'sub', sub)); tiles.appendChild(t);
     }
-    tile('Доходы', rub(m.income.fact), m.income.plan ? 'план ' + rub(m.income.plan) : '');
-    tile('Расходы', rub(m.expense.fact), m.expense.plan ? 'план ' + rub(m.expense.plan) : '');
-    tile('Инвестиции', rub(m.invest.fact), m.passive.fact ? 'пассивный доход ' + rub(m.passive.fact) : '');
-    tile('Доходы − расходы', (saldo > 0 ? '+' : '') + rub(saldo), m.balance ? 'баланс ' + rub(m.balance) : '', saldo >= 0 ? 'pos' : 'neg');
+    tile('Доходы', rub(inc), tot('income', 'plan') ? 'план ' + rub(tot('income', 'plan')) : '');
+    tile('Расходы', rub(exp), tot('expense', 'plan') ? 'план ' + rub(tot('expense', 'plan')) : '');
+    tile('Инвестиции', rub(inv), pas ? 'пассивный доход ' + rub(pas) : '');
+    tile('Доходы − расходы', (saldo > 0 ? '+' : '') + rub(saldo), bal ? 'баланс ' + rub(bal) : '', saldo >= 0 ? 'pos' : 'neg');
     body.appendChild(tiles);
 
-    var card = el('div', 'card');
-    var hd = el('div', 'row'); hd.appendChild(el('h2', '', 'Расходы по статьям')); hd.appendChild(el('span', 'muted', 'черта — план'));
-    card.appendChild(hd);
-    var cats = m.categories.filter(function(k){ return k.fact || k.plan; }).sort(function(a, b){ return b.fact - a.fact; });
-    var maxV = cats.reduce(function(s, k){ return Math.max(s, k.fact, k.plan); }, 1);
-    var list = el('div'); list.style.marginTop = '8px';
-    if (!cats.length) list.appendChild(el('div', 'empty-msg', 'В этом месяце расходов нет.'));
-    cats.forEach(function(k){
-      var r = el('div', 'cat'), top = el('div', 'row');
-      top.appendChild(el('span', 'nm', k.name));
-      var over = k.plan && k.fact > k.plan;
-      top.appendChild(el('span', 'am' + (over ? ' neg' : ''), rub(k.fact) + (over ? ' · выше плана' : '')));
-      var hb = el('div', 'hb'), i = el('i', over ? 'over' : '');
-      i.style.width = (k.fact / maxV * 100) + '%'; hb.appendChild(i);
-      if (k.plan){ var b = el('b'); b.style.left = Math.min(99.5, k.plan / maxV * 100) + '%'; hb.appendChild(b); }
-      r.appendChild(top); r.appendChild(hb); list.appendChild(r);
+    if (!F.groups){ var old = el('div', 'card'); old.appendChild(el('div', 'empty-msg', 'Подробные статьи появятся, когда в Apps Script будет опубликована новая версия.')); body.appendChild(old); }
+    K.finOpen = K.finOpen || {};
+    [['Расходы по категориям', 'exp'], ['Доходы по статьям', 'inc'], ['Инвестиции по статьям', 'inv']].forEach(function(q){
+      var gs = (F.groups || []).filter(function(g){ return g.kind === q[1]; }).map(function(g){
+        var f = pick(g.f), items = g.items.map(function(x){ return { n: x.n, f: pick(x.f), p: pick(x.p) }; }).filter(function(x){ return x.f || x.p; });
+        items.sort(function(a, b){ return b.f - a.f || b.p - a.p; });
+        // Сумма категории в файле может включать строки без формулы — показываем их одной строкой
+        var rest = f - items.reduce(function(s, x){ return s + x.f; }, 0);
+        if (Math.abs(rest) > items.length) items.push({ n: 'Без статьи', f: rest, p: 0 });
+        return { name: g.name, f: f, p: pick(g.p), items: items };
+      }).filter(function(g){ return g.f || g.p || g.items.length; }).sort(function(a, b){ return b.f - a.f; });
+      if (!gs.length && q[1] !== 'exp') return;
+      var card = el('div', 'card'), hd = el('div', 'row'); hd.appendChild(el('h2', '', q[0]));
+      if (gs.some(function(g){ return g.p; })) hd.appendChild(el('span', 'muted', 'черта — план'));
+      card.appendChild(hd);
+      var maxV = gs.reduce(function(s, g){ return Math.max(s, g.f, g.p); }, 1), list = el('div'); list.style.marginTop = '8px';
+      if (!gs.length && F.groups) list.appendChild(el('div', 'empty-msg', whole ? 'В этом году расходов нет.' : 'В этом месяце расходов нет.'));
+      gs.forEach(function(g){
+        var d = el('details', 'cat'), sm = el('summary'), top = el('div', 'row'), over = q[1] === 'exp' && g.p && g.f > g.p;
+        d.open = !!K.finOpen[g.name]; d.addEventListener('toggle', function(){ K.finOpen[g.name] = d.open; });
+        top.appendChild(el('span', 'nm', g.name));
+        top.appendChild(el('span', 'am' + (over ? ' neg' : ''), rub(g.f) + (over ? ' · выше плана' : '')));
+        var hb = el('div', 'hb'), i = el('i', over ? 'over' : ''); i.style.width = Math.max(0, g.f / maxV * 100) + '%'; hb.appendChild(i);
+        if (g.p){ var b = el('b'); b.style.left = Math.max(0, Math.min(99.5, g.p / maxV * 100)) + '%'; hb.appendChild(b); }
+        sm.appendChild(top); sm.appendChild(hb); d.appendChild(sm);
+        var box = el('div', 'items');
+        g.items.forEach(function(x){
+          var r = el('div', 'it'), am = el('div', 'am'); r.appendChild(el('span', 'nm', itemName(x.n)));
+          am.appendChild(el('div', '', rub(x.f))); if (x.p) am.appendChild(el('div', 'muted', 'план ' + rub(x.p)));
+          r.appendChild(am); box.appendChild(r);
+        });
+        d.appendChild(box); list.appendChild(d);
+      });
+      card.appendChild(list); body.appendChild(card);
     });
-    card.appendChild(list); body.appendChild(card);
 
     var yc = el('div', 'card');
     yc.appendChild(el('h2', '', 'По месяцам'));
@@ -468,19 +546,22 @@ function renderFlow(FLOW){
     ['', 'Доходы', 'Расходы', 'Инвест.', 'Разница'].forEach(function(h){ tr.appendChild(el('th', '', h)); }); tb.appendChild(tr);
     F.months.forEach(function(mm, idx){
       if (!mm.income.fact && !mm.expense.fact) return;
-      var row = el('tr', idx === finMon ? 'cur' : ''), d = mm.income.fact - mm.expense.fact;
+      var row = el('tr', !whole && idx === finMon ? 'cur' : ''), d = mm.income.fact - mm.expense.fact;
       row.appendChild(el('td', '', MON[idx].slice(0,3)));
       row.appendChild(el('td', '', fmt(mm.income.fact)));
       row.appendChild(el('td', '', fmt(mm.expense.fact)));
       row.appendChild(el('td', '', fmt(mm.invest.fact)));
       row.appendChild(el('td', d >= 0 ? 'pos' : 'neg', (d > 0 ? '+' : '') + fmt(d)));
-      row.style.cursor = 'pointer'; row.onclick = function(){ finMon = idx; renderFin(); window.scrollTo({top:0, behavior:'smooth'}); };
+      row.style.cursor = 'pointer'; row.onclick = function(){ finMon = idx; K.finYear = false; renderFin(); window.scrollTo({top:0, behavior:'smooth'}); };
       tb.appendChild(row);
     });
     yc.appendChild(tb); body.appendChild(yc);
   }
   $('fPrev').onclick = function(){ if (finMon > 0){ finMon--; renderFin(); } };
   $('fNext').onclick = function(){ if (finMon < 11){ finMon++; renderFin(); } };
+
+  $('finM').onclick = function(){ K.finYear = false; renderFin(); };
+  $('finY').onclick = function(){ K.finYear = true; renderFin(); };
 
   /* ---------- Цели (текст документа Word) ---------- */
   var G = D.goals;
@@ -553,22 +634,24 @@ function renderFlow(FLOW){
 
   function renderHealth(){
     var body = $('healthBody'); body.innerHTML = '';
-    if (!H || H.error || !H.days.length){
+    var last = isNow ? D.today : D.year + '-12-31', mine = H && !H.error ? H.days.filter(function(d){ return d.d >= D.year + '-01-01' && d.d <= last; }) : [];
+    if (!H || H.error || !H.days.length || (!isNow && !mine.length)){
       var c0 = el('div', 'card'); c0.appendChild(el('h2', '', 'Здоровье'));
       c0.appendChild(el('div', 'empty-msg', H && H.error ? 'Не удалось прочитать данные: ' + H.error :
         !H ? 'Вкладка отключена, или в Apps Script опубликована старая версия.' :
         !H.ready ? 'Запустите в редакторе скрипта функцию setupHealth и подключите приложение HC Webhook.' :
+        !isNow ? 'За ' + D.year + ' год шагов и сна нет.' :
         'Данных с телефона ещё нет. Откройте HC Webhook и нажмите Sync Now.'));
       body.appendChild(c0); return;
     }
     var by = {}; H.days.forEach(function(d){ by[d.d] = d; });
-    var first = H.days[0].d, sel = K.hd || (by[D.today] ? D.today : H.days[H.days.length - 1].d), x = by[sel] || {};
+    var first = (mine[0] || { d: last }).d, sel = K.hd || (mine.length ? mine[mine.length - 1].d : last), x = by[sel] || {};
     function go(d){ K.hd = d; renderHealth(); }
 
     var top = el('div', 'card'), row = el('div', 'row'), tt = el('div'), nav = el('div', 'nav');
     tt.appendChild(el('h2', '', (sel === D.today ? 'Сегодня, ' : '') + dayName(sel)));
     tt.appendChild(el('div', 'muted', 'данные с телефона: ' + H.last.slice(8, 10) + '.' + H.last.slice(5, 7) + ' ' + H.last.slice(11)));
-    [['‹', 'Предыдущий день', -1, sel <= first], ['›', 'Следующий день', 1, sel >= D.today]].forEach(function(q){
+    [['‹', 'Предыдущий день', -1, sel <= first], ['›', 'Следующий день', 1, sel >= last]].forEach(function(q){
       var b = el('button', '', q[0]); b.setAttribute('aria-label', q[1]); b.disabled = q[3]; b.onclick = function(){ go(addDay(sel, q[2])); }; nav.appendChild(b);
     });
     row.appendChild(tt); row.appendChild(nav); top.appendChild(row); body.appendChild(top);
@@ -604,7 +687,7 @@ function renderFlow(FLOW){
     body.appendChild(zc);
 
     // 14 дней, в которые попадает выбранный
-    var end = addDay(sel, 13) >= D.today ? D.today : addDay(sel, 6), list = [];
+    var end = addDay(sel, 6) >= last ? last : addDay(sel, 6), list = [];
     for (var i = 13; i >= 0; i--) list.push(addDay(end, -i));
     function chart(name, val, goal, show, goalText){
       var c = el('div', 'card'), vs = list.map(function(d){ return by[d] ? val(by[d]) : null; });
@@ -623,16 +706,33 @@ function renderFlow(FLOW){
     chart('Шаги за 14 дней', function(d){ return d.steps; }, g.steps, fmt, 'цель ' + fmt(g.steps));
     chart('Сон за 14 дней', function(d){ return d.sleep && d.sleep.min; }, g.good, hm, 'норма ' + hm(g.good));
 
-    var tc = el('details', 'card sec'); tc.open = !!K.hopen; tc.addEventListener('toggle', function(){ K.hopen = tc.open; });
-    tc.appendChild(el('summary', '', 'Таблица по дням'));
-    var w = el('div', 'doc'), tb = el('table', 'ft'), th = el('tr');
-    ['', 'Шаги', 'Сон', 'Лёг', 'Встал'].forEach(function(q){ th.appendChild(el('th', '', q)); }); tb.appendChild(th);
-    H.days.slice(-30).reverse().forEach(function(d){
-      var tr = el('tr', d.d === sel ? 'cur' : ''), s = d.sleep;
-      [d.d.slice(8) + '.' + d.d.slice(5, 7), d.steps == null ? '—' : fmt(d.steps), s ? hm(s.min) : '—', s ? s.bed : '—', s ? s.up : '—'].forEach(function(q){ tr.appendChild(el('td', '', q)); });
-      tb.appendChild(tr);
+    function table(card, head, rows){
+      var tb = el('table', 'ft'), th = el('tr'); head.forEach(function(q){ th.appendChild(el('th', '', q)); }); tb.appendChild(th);
+      rows.forEach(function(r){
+        var tr = el('tr', r.on ? 'cur' : ''); r.v.forEach(function(q){ tr.appendChild(el('td', '', q)); });
+        tr.style.cursor = 'pointer'; tr.onclick = function(){ go(r.go); window.scrollTo({top:0, behavior:'smooth'}); }; tb.appendChild(tr);
+      });
+      card.appendChild(tb);
+    }
+    // Год по месяцам: средние за дни, в которые есть данные
+    var avg = function(a, f){ a = a.map(f).filter(function(v){ return v != null; }); return a.length ? a.reduce(function(s, v){ return s + v; }, 0) / a.length : null; };
+    var yc = el('div', 'card'), rows = [];
+    MON.forEach(function(name, i){
+      var ds = mine.filter(function(d){ return Number(d.d.slice(5, 7)) === i + 1; }), done = ds.filter(function(d){ return d.d !== D.today; });
+      if (!ds.length) return;
+      var a = avg(done, function(d){ return d.steps; }), z = avg(done, function(d){ return d.sleep && d.sleep.min; });
+      rows.push({ on: Number(sel.slice(5, 7)) === i + 1, go: ds[ds.length - 1].d, v: [name, a == null ? '—' : fmt(a), z == null ? '—' : hm(z)] });
     });
-    w.appendChild(tb); tc.appendChild(w); body.appendChild(tc);
+    yc.appendChild(el('h2', '', D.year + ' год, в среднем за день')); table(yc, ['', 'Шаги', 'Сон'], rows); if (rows.length) body.appendChild(yc);
+
+    var tc = el('details', 'card sec'); tc.open = !!K.hopen; tc.addEventListener('toggle', function(){ K.hopen = tc.open; });
+    tc.appendChild(el('summary', '', MON[Number(sel.slice(5, 7)) - 1] + ' по дням'));
+    var w = el('div', 'doc');
+    table(w, ['', 'Шаги', 'Сон', 'Лёг', 'Встал'], mine.filter(function(d){ return d.d.slice(0, 7) === sel.slice(0, 7); }).reverse().map(function(d){
+      var s = d.sleep;
+      return { on: d.d === sel, go: d.d, v: [d.d.slice(8) + '.' + d.d.slice(5, 7), d.steps == null ? '—' : fmt(d.steps), s ? hm(s.min) : '—', s ? s.bed : '—', s ? s.up : '—'] };
+    }));
+    tc.appendChild(w); body.appendChild(tc);
   }
 
   var sec = function(ms){ return (ms / 1000).toFixed(1).replace('.', ',') + ' с'; };
@@ -705,20 +805,22 @@ function renderFlow(FLOW){
     return s.replace(/\s*\b\d{3,}\b\.?/g, '').replace(/[\s.]+$/, '').trim() || s;
   }
 
-  function readPdf(file){
+  // PDF (ArrayBuffer) → куски текста с координатами, y растёт вверх
+  function pdfItems(buf){
     return import('./pdf.min.mjs').then(function(lib){
       lib.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', location.href).href;
-      return file.arrayBuffer().then(function(buf){ return lib.getDocument({ data: buf, isEvalSupported: false }).promise; });
+      return lib.getDocument({ data: buf, isEvalSupported: false }).promise;
     }).then(function(pdf){
       var items = [], chain = Promise.resolve();
       for (var n = 1; n <= pdf.numPages; n++) (function(n){
         chain = chain.then(function(){ return pdf.getPage(n); }).then(function(p){ return p.getTextContent(); }).then(function(t){
-          t.items.forEach(function(i){ if (i.str) items.push({ page: n, x: i.transform[4], y: i.transform[5], s: i.str }); });
+          t.items.forEach(function(i){ if (i.str) items.push({ page: n, x: i.transform[4], y: i.transform[5], w: i.width, s: i.str }); });
         });
       })(n);
-      return chain.then(function(){ return parseStatement(items); });
+      return chain.then(function(){ pdf.destroy(); return items; });
     });
   }
+  function readPdf(file){ return file.arrayBuffer().then(pdfItems).then(parseStatement); }
 
   /* ---------- Какая статья ---------- */
 
@@ -858,28 +960,98 @@ function renderFlow(FLOW){
   }
 
   function pick(o){
-    var w = el('div', 'op-pick'), head = el('div', 'op-pickhead'), q = el('input'), list = el('div', 'op-opts');
-    q.type = 'search'; q.placeholder = 'Поиск статьи'; q.setAttribute('aria-label', 'Поиск статьи');
-    head.appendChild(q); head.appendChild(btn('linkbtn', 'Закрыть', close)); w.appendChild(head);
-    w.appendChild(el('div', 'muted', o.desc + ' · ' + fmt(o.amount) + ' ₽')); w.appendChild(list);
-    function close(){ w.remove(); document.body.style.overflow = ''; }
-    function choose(key){
+    var used = {}; S.info.rules.forEach(function(r){ used[r.key] = (used[r.key] || 0) + r.n; }); S.info.cells.forEach(function(c){ used[c.key] = (used[c.key] || 0) + c.nums.length; });
+    picker(S.info.rows, used, o.desc + ' · ' + fmt(o.amount) + ' ₽', function(key){
       o.key = key; o.on = true; o.picked = true;
       // Тот же получатель без статьи — предлагаем то же самое, но не ставим галочку за вас
       S.ops.forEach(function(x){ if (x.who === o.who && !x.key && !x.own && !x.have) x.key = key; });
-      close(); draw();
+      draw();
+    }, true);
+  }
+
+  // Выбор статьи на весь экран: поиск, частые, затем все категории. rows: [{key, sec, name}], used: {key: вес}
+  function picker(rows, used, title, done, canSkip){
+    var w = el('div', 'op-pick'), head = el('div', 'op-pickhead'), q = el('input'), list = el('div', 'op-opts');
+    q.type = 'search'; q.placeholder = 'Поиск статьи'; q.setAttribute('aria-label', 'Поиск статьи');
+    head.appendChild(q); head.appendChild(btn('linkbtn', 'Закрыть', close)); w.appendChild(head);
+    if (title) w.appendChild(el('div', 'muted', title)); w.appendChild(list);
+    function close(){ w.remove(); document.body.style.overflow = ''; }
+    function opt(box, r, sec){
+      var x = btn('op-opt', window.flowItemName ? window.flowItemName(r.name) : r.name, function(){ close(); done(r.key); });
+      if (sec) x.appendChild(el('span', 'muted', r.sec)); box.appendChild(x);
     }
-    var used = {}; S.info.rules.forEach(function(r){ used[r.key] = (used[r.key] || 0) + r.n; }); S.info.cells.forEach(function(c){ used[c.key] = (used[c.key] || 0) + c.nums.length; });
     function fill(){
       list.innerHTML = ''; var s = q.value.trim().toLowerCase();
-      if (!s) list.appendChild(btn('op-opt', 'Не вносить', function(){ choose(SKIP); }));
-      var rs = S.info.rows.filter(function(r){ return !s || r.key.toLowerCase().indexOf(s) >= 0; });
-      if (!s) rs = rs.filter(function(r){ return used[r.key]; }).sort(function(a, b){ return used[b.key] - used[a.key]; });
-      rs.slice(0, 60).forEach(function(r){ var x = btn('op-opt', r.name, function(){ choose(r.key); }); x.appendChild(el('span', 'muted', r.sec)); list.appendChild(x); });
-      if (!s) list.appendChild(el('div', 'muted', 'Здесь частые статьи. Остальные — через поиск.'));
-      else if (!rs.length) list.appendChild(el('div', 'muted', 'Такой статьи нет'));
+      if (s){
+        var rs = rows.filter(function(r){ return r.key.toLowerCase().indexOf(s) >= 0; });
+        rs.slice(0, 80).forEach(function(r){ opt(list, r, true); });
+        if (!rs.length) list.appendChild(el('div', 'muted', 'Такой статьи нет'));
+        return;
+      }
+      if (canSkip) list.appendChild(btn('op-opt', 'Не вносить', function(){ close(); done(SKIP); }));
+      var top = rows.filter(function(r){ return used[r.key]; }).sort(function(a, b){ return used[b.key] - used[a.key]; }).slice(0, 12);
+      if (top.length) list.appendChild(el('div', 'muted op-sec', 'Частые'));
+      top.forEach(function(r){ opt(list, r, true); });
+      list.appendChild(el('div', 'muted op-sec', 'Все категории'));
+      var secs = {};
+      rows.forEach(function(r){
+        var d = secs[r.sec];
+        if (!d){ d = secs[r.sec] = el('details', 'op-cat'); d.appendChild(el('summary', '', r.sec)); list.appendChild(d); }
+        opt(d, r);
+      });
     }
     q.oninput = fill; fill(); document.body.appendChild(w); document.body.style.overflow = 'hidden';
+  }
+
+  /* ---------- Ручной ввод (вкладка «Финансы») ---------- */
+
+  var A = { open: false, key: '', sum: '', note: '', date: '', id: '', busy: false, msg: '', err: false };
+  var newId = function(){ return 'вручную|' + Date.now() + '|' + Math.random().toString(36).slice(2, 8); };
+  // «1 250,50» → 1250.5; всё остальное — null
+  function parseSum(t){ t = String(t).replace(/[\s\u00a0₽]/g, '').replace(',', '.'); return /^\d+(\.\d{1,2})?$/.test(t) && Math.round(Number(t)) > 0 ? Number(t) : null; }
+  function leafs(F){
+    var out = [], used = {};
+    (F && F.groups || []).forEach(function(g){ g.items.forEach(function(x){
+      if (x.dup) return;
+      var r = { key: g.name + ' › ' + x.n, sec: g.name, name: x.n, kind: g.kind }, n = Object.keys(x.f).length;
+      out.push(r); if (n) used[r.key] = n;
+    }); });
+    return { rows: out, used: used };
+  }
+
+  function addForm(D){
+    var b = document.getElementById('finAdd'); if (!b) return; b.innerHTML = '';
+    var L = leafs(D.finance); if (!L.rows.length) return;
+    var again = function(){ addForm(D); }, to = String(D.year) === D.today.slice(0, 4) ? D.today : D.year + '-12-31', from = D.year + '-01-01';
+    if (A.msg) b.appendChild(note(A.msg, A.err));
+    if (!A.open){ b.appendChild(btn('op-main fa-open', '＋ Добавить вручную', function(){ A.open = true; A.msg = ''; again(); })); return; }
+    if (!A.id) A.id = newId();
+    if (!A.date || A.date < from || A.date > to) A.date = to;
+    var row = L.rows.filter(function(r){ return r.key === A.key; })[0]; if (!row) A.key = '';
+    var c = el('div', 'card fa'), h = el('div', 'row');
+    h.appendChild(el('h2', '', 'Новая запись')); h.appendChild(btn('linkbtn', 'Закрыть', function(){ A.open = false; A.msg = ''; again(); })); c.appendChild(h);
+    function field(text, inp, id){ var l = el('label', 'muted', text); l.htmlFor = inp.id = id; c.appendChild(l); c.appendChild(inp); return inp; }
+    var d = el('input'); d.type = 'date'; d.min = from; d.max = to; d.value = A.date; d.onchange = function(){ A.date = d.value; }; field('Дата', d, 'faDate');
+    var k = btn('fa-key' + (row ? '' : ' none'), row ? window.flowItemName(row.name) + ' · ' + row.sec : 'Выберите статью', function(){ picker(L.rows, L.used, '', function(key){ A.key = key; again(); }); }); field('Категория', k, 'faKey');
+    var s = el('input'); s.type = 'text'; s.inputMode = 'decimal'; s.autocomplete = 'off'; s.placeholder = '0'; s.value = A.sum; s.oninput = function(){ A.sum = s.value; }; field('Сумма, ₽', s, 'faSum');
+    var t = el('input'); t.type = 'text'; t.autocomplete = 'off'; t.maxLength = 100; t.value = A.note; t.oninput = function(){ A.note = t.value; }; field('Комментарий (не обязательно)', t, 'faNote');
+    var go = btn('op-main', A.busy ? 'Записываю…' : 'Записать', function(){
+      var n = parseSum(A.sum), bad = !row ? 'Выберите статью.' : n == null ? 'Введите сумму, например 350.' : !A.date || A.date < from || A.date > to ? 'Дата должна быть в ' + D.year + ' году и не позже сегодня.' : '';
+      if (bad){ A.msg = bad; A.err = true; again(); return; }
+      A.busy = true; A.msg = ''; again();
+      // id живёт, пока запись не подтверждена: повторное нажатие после обрыва связи не внесёт сумму дважды
+      window.flowPost('write', { ops: [{ id: A.id, date: A.date, amount: row.kind === 'inc' ? n : -n, desc: A.note.trim() || 'Вручную', key: row.key, mode: 'write' }] }).then(function(r){
+        A.busy = false; A.err = r.errors.length > 0;
+        if (A.err) A.msg = 'Не записано: ' + r.errors.join('; ');
+        else {
+          A.msg = (r.written ? 'Записано: ' : 'Уже было записано: ') + window.flowItemName(row.name) + ', ' + fmt(Math.round(n)) + ' ₽ за ' + A.date.slice(8) + '.' + A.date.slice(5, 7) + '. Ошиблись — «Операции» → «Отменить последнюю запись».';
+          A.id = ''; A.sum = ''; A.note = '';
+          if (window.onFlowChanged) window.onFlowChanged();
+        }
+        again();
+      }).catch(function(e){ A.busy = false; A.err = true; A.msg = 'Ответ о записи не пришёл: ' + (e.message || e) + ' Нажмите «Записать» ещё раз, дважды сумма не внесётся.'; again(); });
+    });
+    go.disabled = A.busy; c.appendChild(go); b.appendChild(c);
   }
 
   function write(){
@@ -909,8 +1081,221 @@ function renderFlow(FLOW){
       .catch(function(e){ start(e.message || String(e), true); });
   }
 
-  window.flowOps = { parseStatement: parseStatement, classify: classify, whoOf: whoOf, readPdf: readPdf, state: function(){ return S; } };
+  window.flowOps = { parseStatement: parseStatement, classify: classify, parseSum: parseSum, addForm: addForm, note: note, el: el, btn: btn, pdfItems: pdfItems, whoOf: whoOf, readPdf: readPdf, state: function(){ return S; } };
   start();
+})();
+/* Вкладка «Здоровье» на отдельной странице: анализы из PDF на Google Диске и загрузка
+   выгрузки Samsung Health. Собирается в web/index.html скриптом build_web.py, после ops.js.
+   Нужны window.flowGet(api, params), window.flowPost(action, data), window.flowOps. */
+(function(){
+  var O = window.flowOps, el = O.el, btn = O.btn, $ = function(id){ return document.getElementById(id); };
+  var L = null, D = null, sub = 'day', state = '', err = '', running = false, loadedAt = 0, opened = {};
+  var ru = function(d){ return d.slice(8) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4); };
+  var num = function(s){ s = String(s).replace(/\*$/, '').replace(',', '.').trim(); return /^\d+(\.\d+)?$/.test(s) ? Number(s) : null; };
+
+  /* ---------- Разбор PDF лаборатории (Ситилаб) ---------- */
+
+  // items: [{page, x, y, w, s}], y растёт вверх → строки [дата, раздел, показатель, результат, единицы, от, до, норма].
+  // Если это не бланк с таблицей «Исследование / Результат», возвращает [].
+  function parseLab(items){
+    var out = [], pages = {};
+    items.forEach(function(i){ if (i.s.trim()) (pages[i.page] = pages[i.page] || []).push(i); });
+    Object.keys(pages).map(Number).sort(function(a, b){ return a - b; }).forEach(function(p){
+      var lines = [];
+      pages[p].slice().sort(function(a, b){ return b.y - a.y; }).forEach(function(i){
+        var l = lines[lines.length - 1];
+        if (l && l.y - i.y <= 2.5) l.it.push(i); else lines.push({ y: i.y, it: [i] });
+      });
+      lines.forEach(function(l){ l.it.sort(function(a, b){ return a.x - b.x; }); });
+      var text = function(l, a, b){ return l.it.filter(function(i){ var c = i.x >= 300 ? i.x + i.w / 2 : i.x; return c >= a && c < b; }).map(function(i){ return i.s; }).join(' ').replace(/\s+/g, ' ').trim(); };
+      var top = lines.findIndex(function(l){ var t = text(l, 0, 1e4); return /Исследование/.test(t) && /Результат/.test(t); });
+      if (top < 0) return;
+      var date = '', sec = '', prev = null;
+      for (var k = top + 1; k < lines.length; k++){
+        var l = lines[k], all = text(l, 0, 1e4), d;
+        if (/^Исполнители/.test(all)) break;
+        if (/Дата взятия биоматериала/.test(all)){
+          var t = text(lines[k - 1], 50, 1e4), q = /«(.+)»/.exec(t);
+          sec = k - 1 > top ? (q ? q[1] : t.charAt(0) + t.slice(1).toLowerCase()) : 'Анализы'; date = ''; prev = null; continue;
+        }
+        if (!date && (d = /(\d\d)\/(\d\d)\/(\d{4})/.exec(all))){ date = d[3] + '-' + d[2] + '-' + d[1]; continue; }
+        var name = text(l, 50, 300), res = text(l, 325, 412), unit = text(l, 412, 480), ref = text(l, 480, 1e4);
+        if (prev && !res && !unit && prev.y - l.y < 14 && ((name && !ref && /^[а-яё(]/.test(name)) || (!name && ref))){   // перенос строки
+          if (name) prev.r[2] += ' ' + name; else prev.r[7] += ' ' + ref;
+          prev.y = l.y; continue;
+        }
+        prev = null;
+        if (!date || !name || !res || /^Аналитическая/.test(name)) continue;
+        prev = { y: l.y, r: [date, sec, name, res, unit, '', '', ref] }; out.push(prev.r);
+      }
+    });
+    out.forEach(function(r){
+      var m = /^([\d.,]+)\s*[-–]\s*([\d.,]+)$/.exec(r[7]), c = /^(до|от|[<>≤≥])\s*([\d.,]+)$/.exec(r[7]);
+      if (m){ r[5] = m[1]; r[6] = m[2]; } else if (c) r[/^(до|<|≤)/.test(c[1]) ? 6 : 5] = c[2];
+    });
+    return out;
+  }
+
+  // Одна дата может быть в нескольких файлах; тот же показатель дважды не показываем
+  function byDates(rows){
+    var o = {};
+    rows.forEach(function(r){ var d = o[r[0]] = o[r[0]] || { d: r[0], rows: [], has: {} }; if (!d.has[r[2]]){ d.has[r[2]] = r; d.rows.push(r); } });
+    return Object.keys(o).sort().reverse().map(function(d){ return o[d]; });
+  }
+  function verdict(r){
+    var v = num(r[3]), a = num(r[5]), b = num(r[6]);
+    if (v != null && a != null && v < a) return 'ниже нормы';
+    if (v != null && b != null && v > b) return 'выше нормы';
+    return /\*$/.test(r[3]) ? 'вне нормы' : '';
+  }
+
+  /* ---------- Загрузка ---------- */
+
+  function bytes(b64){ var s = atob(b64), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; }
+
+  function loadLabs(){
+    if (running) return; running = true; err = ''; state = L ? '' : 'Ищу анализы на Google Диске…'; draw();
+    window.flowGet('labs').then(function(r){
+      L = r; loadedAt = Date.now();
+      var todo = r.files.filter(function(f){ return f.n == null; }), i = 0, bad = [];
+      function next(){
+        if (i >= todo.length) return bad.length ? Promise.reject(new Error('Не удалось прочитать: ' + bad.join('; '))) : null;
+        var f = todo[i++]; state = 'Читаю файлы: ' + i + ' из ' + todo.length + '…'; draw();
+        return window.flowGet('lab', { id: f.id }).then(function(x){ return O.pdfItems(bytes(x.b64)); }).then(function(items){
+          var rows = parseLab(items);
+          return window.flowPost('labs', { id: f.id, ver: f.ver, name: f.name, rows: rows }).then(function(){
+            f.n = rows.length; L.rows = L.rows.filter(function(q){ return q[8] !== f.id; }).concat(rows.map(function(q){ return q.concat(f.id); }));
+          });
+        }).catch(function(e){ bad.push(f.name + ' (' + (e.message || e) + ')'); }).then(next);
+      }
+      return next();
+    }).catch(function(e){ err = e.message || String(e); }).then(function(){ running = false; state = ''; draw(); });
+  }
+
+  /* ---------- Экран ---------- */
+
+  function draw(){
+    var labs = sub === 'labs';
+    $('hsDay').className = labs ? '' : 'on'; $('hsLabs').className = labs ? 'on' : '';
+    $('healthBody').style.display = $('healthFile').style.display = labs ? 'none' : '';
+    var b = $('healthLabs'); b.style.display = labs ? '' : 'none'; if (!labs) return;
+    b.innerHTML = '';
+    if (err) b.appendChild(O.note(err, true));
+    if (state) b.appendChild(O.note(state));
+    if (!L){ if (!running) b.appendChild(btn('op-main', 'Повторить', loadLabs)); return; }
+
+    var all = byDates(L.rows), mine = all.filter(function(x){ return x.d.slice(0, 4) === String(D.year); });
+    if (!mine.length && !state){
+      var c = el('div', 'card'); c.appendChild(el('h2', '', 'Анализы'));
+      c.appendChild(el('div', 'empty-msg', 'За ' + D.year + ' год анализов в папке нет.' + (all.length ? ' Есть за: ' + all.map(function(x){ return ru(x.d); }).join(', ') + '.' : ' Положите PDF из лаборатории в папку на Google Диске, и они появятся здесь.')));
+      b.appendChild(c);
+    }
+    mine.forEach(function(x, i){
+      var out = x.rows.filter(verdict), d = el('details', 'card sec'); d.open = x.d in opened ? opened[x.d] : i === 0;
+      d.addEventListener('toggle', function(){ opened[x.d] = d.open; });
+      d.appendChild(el('summary', '', 'Анализы ' + ru(x.d)));
+      var w = el('div', 'doc'); w.appendChild(el('div', 'muted', 'Показателей: ' + x.rows.length + (out.length ? ', вне нормы: ' + out.length : ', все в пределах нормы')));
+      var older = all.filter(function(y){ return y.d < x.d; });
+      if (out.length) section(w, 'Вне нормы', out, older);
+      var secs = []; x.rows.forEach(function(r){ if (secs.indexOf(r[1]) < 0) secs.push(r[1]); });
+      secs.forEach(function(s){ section(w, s, x.rows.filter(function(r){ return r[1] === s; }), older); });
+      d.appendChild(w); b.appendChild(d);
+    });
+    if (mine.length) b.appendChild(el('div', 'muted lab-note', 'Нормы взяты из бланка лаборатории. Что значит отклонение, скажет врач.'));
+
+    var no = L.files.filter(function(f){ return f.n === 0; });
+    if (no.length){
+      var n = el('details', 'card sec'); n.appendChild(el('summary', '', 'Другие PDF в папке · ' + no.length));
+      var box = el('div', 'doc'); box.appendChild(el('p', 'muted', 'Таблицы с результатами в них не нашлось: это скан или другой документ.'));
+      no.forEach(function(f){ var p = el('p'), a = el('a', '', f.name); a.href = f.url; a.target = '_blank'; a.rel = 'noopener'; p.appendChild(a); box.appendChild(p); });
+      n.appendChild(box); b.appendChild(n);
+    }
+  }
+  function section(w, name, rows, older){
+    w.appendChild(el('h4', '', name));
+    rows.forEach(function(r){
+      var v = verdict(r), row = el('div', 'lab'), a = el('div', 'nm'), z = el('div', 'am');
+      a.appendChild(el('div', '', r[2]));
+      var norm = r[5] && r[6] ? 'норма ' + r[5] + ' – ' + r[6] : r[6] ? 'норма до ' + r[6] : r[5] ? 'норма от ' + r[5] : r[7]; if (norm) a.appendChild(el('div', 'muted', norm));
+      var was = older.filter(function(o){ return o.has[r[2]]; }).slice(0, 3).map(function(o){ return o.has[r[2]][3].replace(/\*$/, '') + ' (' + ru(o.d) + ')'; });
+      if (was.length) a.appendChild(el('div', 'muted', 'раньше: ' + was.join(', ')));
+      z.appendChild(el('div', '', r[3].replace(/\*$/, '') + ' ' + r[4])); if (v) z.appendChild(el('span', 'pill s-bad', v));
+      row.appendChild(a); row.appendChild(z); w.appendChild(row);
+    });
+  }
+
+  /* ---------- Выгрузка Samsung Health ---------- */
+
+  function csv(text){
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < text.length; i++){
+      var c = text[i];
+      if (q){ if (c === '"'){ if (text[i + 1] === '"'){ cell += '"'; i++; } else q = false; } else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === ','){ row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r'){ if (cell || row.length){ row.push(cell); rows.push(row); } row = []; cell = ''; }
+      else cell += c;
+    }
+    if (cell || row.length){ row.push(cell); rows.push(row); }
+    return rows;
+  }
+  // Первая строка файла — служебная, вторая — названия колонок (иногда с приставкой com.samsung.health.….)
+  function records(text){
+    var r = csv(text.replace(/^\ufeff/, '')), h = (r[1] || []).map(function(x){ return x.replace(/^com\.samsung\..*\./, ''); });
+    return r.slice(2).map(function(x){ var o = {}; h.forEach(function(k, i){ if (k && !o[k]) o[k] = x[i] || ''; }); return o; });
+  }
+  function utc(s){ return /^\d{12,}$/.test(s) ? Number(s) : Date.parse(s.replace(' ', 'T').replace(/(\.\d+)?$/, 'Z')); }
+  // files: [{name, text}] → {steps: [[дата, шаги]], sleep: [строка листа «Сон»]}. Время в выгрузке — UTC и отдельно сдвиг.
+  function parseSamsung(files){
+    var by = {}, stages = {}, sleep = [];
+    var of = function(re){ return files.filter(function(f){ return re.test(f.name); }).reduce(function(a, f){ return a.concat(records(f.text)); }, []); };
+    of(/pedometer_day_summary\.|step_daily_trend\./).forEach(function(r){
+      var t = utc(r.day_time), n = Math.round(Number(r.step_count || r.count)); if (!t || !(n > 0)) return;
+      // Телефон, часы и общий итог идут отдельными строками; общий всегда не меньше остальных
+      var d = new Date(t).toISOString().slice(0, 10); by[d] = Math.max(by[d] || 0, n);
+    });
+    of(/\.sleep_stage\./).forEach(function(r){ (stages[r.sleep_id] = stages[r.sleep_id] || []).push(r); });
+    of(/shealth\.sleep\.\d/).forEach(function(r){
+      var a = utc(r.start_time), b = utc(r.end_time), z = /([+-])(\d\d):?(\d\d)/.exec(r.time_offset || ''); if (!(b > a)) return;
+      var off = z ? (z[1] === '-' ? -1 : 1) * (Number(z[2]) * 60 + Number(z[3])) * 6e4 : -new Date(b).getTimezoneOffset() * 6e4;
+      var loc = function(t){ return new Date(t + off).toISOString().slice(0, 16).replace('T', ' '); }, m = { 40001: 0, 40002: 0, 40003: 0, 40004: 0 };
+      (stages[r.datauuid] || []).forEach(function(g){ if (g.stage in m) m[g.stage] += (utc(g.end_time) - utc(g.start_time)) / 6e4; });
+      var min = Math.round(m[40002] + m[40003] + m[40004]) || Math.round((b - a) / 6e4);
+      sleep.push([loc(b).slice(0, 10), loc(a), loc(b), min, Math.round(m[40003]), Math.round(m[40002]), Math.round(m[40004]), Math.round(m[40001]), '', r.datauuid || loc(b)].map(String));
+    });
+    return { steps: Object.keys(by).sort().map(function(d){ return [d, String(by[d])]; }), sleep: sleep };
+  }
+
+  function fileCard(){
+    var b = $('healthFile'); if (b.firstChild) return;
+    var d = el('details', 'card sec'), w = el('div', 'doc'); d.appendChild(el('summary', '', 'Шаги и сон из файла Samsung Health'));
+    w.appendChild(el('p', 'muted', 'Если через Health Connect приходит не всё. В Samsung Health: Настройки → «Загрузить личные данные». Потом нажмите кнопку ниже, откройте папку Samsung Health в загрузках и выделите все файлы CSV. Заодно подтянутся прошлые годы.'));
+    var inp = el('input'), msg = el('div'); inp.type = 'file'; inp.multiple = true; inp.style.display = 'none'; inp.id = 'samsungFile';
+    var say = function(t, e){ msg.innerHTML = ''; msg.appendChild(O.note(t, e)); };
+    inp.onchange = function(){
+      var fs = Array.prototype.filter.call(inp.files, function(f){ return /pedometer_day_summary\.|step_daily_trend\.|sleep_stage\.|shealth\.sleep\.\d/.test(f.name); });
+      inp.disabled = true; say('Читаю…');
+      Promise.all(fs.map(function(f){ return f.text().then(function(t){ return { name: f.name, text: t }; }); })).then(function(x){
+        var r = parseSamsung(x);
+        if (!r.steps.length && !r.sleep.length) throw new Error('В выбранных файлах нет шагов и сна. Нужны файлы, в названии которых есть pedometer_day_summary, sleep и sleep_stage.');
+        say('Записываю: дней с шагами ' + r.steps.length + ', записей сна ' + r.sleep.length + '…');
+        return window.flowPost('samsung', r).then(function(){
+          say('Готово. Дней с шагами: ' + r.steps.length + ', записей сна: ' + r.sleep.length + '.');
+          if (window.onFlowChanged) window.onFlowChanged();
+        });
+      }).catch(function(e){ say(e.message || String(e), true); }).then(function(){ inp.disabled = false; inp.value = ''; });
+    };
+    w.appendChild(inp); w.appendChild(btn('op-main', 'Выбрать файлы', function(){ inp.click(); })); w.appendChild(msg); d.appendChild(w); b.appendChild(d);
+  }
+
+  $('hsDay').onclick = function(){ sub = 'day'; draw(); };
+  $('hsLabs').onclick = function(){ sub = 'labs'; draw(); if (!L || Date.now() - loadedAt > 6e5) loadLabs(); };
+  window.onFlowTab = function(t, data){
+    D = data;
+    if (t === 'fin') O.addForm(data);
+    if (t === 'health'){ fileCard(); draw(); if (sub === 'labs' && !running && Date.now() - loadedAt > 6e5) loadLabs(); }
+  };
+  window.flowHealth = { parseLab: parseLab, parseSamsung: parseSamsung, byDates: byDates, verdict: verdict, reload: function(){ if (sub === 'labs') loadLabs(); } };
 })();
 </script>
 <script>
@@ -962,41 +1347,70 @@ function renderFlow(FLOW){
       function(){ prompt('Скопируйте ссылку:', t); });
   };
 
-  function readData(){ try { return JSON.parse(localStorage.getItem(KDATA) || 'null'); } catch (e) { return null; } }
+  // Данные каждого года храним отдельно, а цели (они от года не зависят) — один раз
+  var KGOALS = 'flowmap.goals', year = null;                  // null — текущий год
+  function read(k){ try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function save(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function dataKey(){ return KDATA + (year ? '.' + year : ''); }
+  function readData(){ var d = read(dataKey()); if (d && !d.goals) d.goals = read(KGOALS); return d; }
+  function saveData(d){
+    var g = d.goals; if (g && g.ver) save(KGOALS, g);
+    d.goals = g && !g.ver ? g : null; save(dataKey(), d); d.goals = g;
+  }
 
+  var shown = null;                                           // какой год на экране: null — текущий
   function draw(data, tab){
-    data.tab = tab;
+    data.tab = tab; shown = year;
     $('boot').hidden = true; $('app').hidden = false;
     renderFlow(data);
   }
 
-  var busy = false;
+  var busy = 0, loadedAt = 0;                                  // busy — номер последнего запроса
   function load(refresh, tab){
     var c = getCfg();
     if (!c){ showSetup(); return; }
-    if (busy) return; busy = true;
-    var upd = $('updated'); if (!$('app').hidden) upd.textContent = 'обновляю…';
-    var old = readData(), gv = old && old.goals && old.goals.ver;
-    var url = c.u + '?api=1&key=' + encodeURIComponent(c.k) + (refresh ? '&refresh=1' : '') + (gv ? '&gv=' + encodeURIComponent(gv) : '') + '&t=' + Date.now();
+    var me = ++busy; loadedAt = Date.now();
+    var upd = $('updated'); if (!$('app').hidden) upd.textContent = year !== shown ? 'загружаю ' + (year || 'текущий год') + '…' : 'обновляю…';
+    var old = read(KGOALS) || (readData() || {}).goals, gv = old && old.ver;
+    var url = c.u + '?api=1&key=' + encodeURIComponent(c.k) + (year ? '&year=' + year : '') + (refresh ? '&refresh=1' : '') + (gv ? '&gv=' + encodeURIComponent(gv) : '') + '&t=' + Date.now();
     fetch(url).then(function(r){
       if (!r.ok) throw new Error('Скрипт ответил ошибкой ' + r.status);
       return r.text();
     }).then(function(txt){
+      if (me !== busy) return;                                 // пока грузилось, выбрали другой год
       var data;
       try { data = JSON.parse(txt); }
       catch (e) { throw new Error('Скрипт вернул не данные, а страницу. Проверьте, что в развёртывании доступ «Все» и ссылка заканчивается на /exec.'); }
       if (data.error) throw new Error(data.error);
-      if (data.goals && data.goals.same) data.goals = old.goals;   // документ не менялся
-      try { localStorage.setItem(KDATA, JSON.stringify(data)); } catch (e) {}
+      if (data.goals && data.goals.same) data.goals = old;     // документ не менялся
+      saveData(data);
       draw(data, tab);
     }).catch(function(err){
+      if (me !== busy) return;
       var msg = (err && err.message) || String(err);
       var net = /Failed to fetch|NetworkError|Load failed/i.test(msg);
       if (net) msg = 'Скрипт не отдал данные. Проверьте интернет, а в Apps Script — что в развёртывании выбрана новая версия и доступ «Все».';
-      if (net && !$('app').hidden){ upd.textContent = 'нет связи, показаны прошлые данные'; if (refresh) alert(msg); }
+      if (year !== shown && !$('app').hidden){ year = shown; upd.textContent = 'показаны прошлые данные'; alert(msg); }
+      else if (net && !$('app').hidden){ upd.textContent = 'нет связи, показаны прошлые данные'; if (refresh) alert(msg); }
       else showBoot(msg, true);
-    }).then(function(){ busy = false; });
+    });
   }
+  window.onFlowYear = function(y, tab){
+    var d = new Date(); year = y === d.getFullYear() ? null : y;
+    var have = readData(); if (have && getCfg()) draw(have, tab);
+    load(false, tab);
+  };
+  // Отдельные запросы вкладок: анализы и файлы
+  window.flowGet = function(api, params){
+    var c = getCfg(), url = c.u + '?api=' + api + '&key=' + encodeURIComponent(c.k);
+    Object.keys(params || {}).forEach(function(k){ url += '&' + k + '=' + encodeURIComponent(params[k]); });
+    return fetch(url).catch(function(){ throw new Error('Скрипт не ответил. Проверьте интернет.'); }).then(function(r){ return r.text(); }).then(function(t){
+      var d; try { d = JSON.parse(t); } catch (e) { throw new Error('Скрипт не понял запрос. Проверьте, что в Apps Script опубликована новая версия.'); }
+      if (d.error) throw new Error(d.error);
+      if (d.summary) throw new Error('В Apps Script опубликована старая версия. Опубликуйте новую.');
+      return d;
+    });
+  };
   // Команды вкладки «Операции»: ключ уходит в теле запроса, а не в адресе
   window.flowPost = function(action, data){
     var c = getCfg(), q = Object.assign({ key: c.k, action: action }, data);
@@ -1008,7 +1422,7 @@ function renderFlow(FLOW){
       return d;
     });
   };
-  window.onFlowRefresh = function(tab){ load(true, tab); };
+  window.onFlowRefresh = function(tab){ load(true, tab); if (tab === 'health') window.flowHealth.reload(); };
   window.onFlowChanged = function(){ load(false, 'ops'); };      // записали операции — обновить «Финансы»
 
   // Картинки целей: берём у скрипта один раз, уменьшаем и храним на устройстве
@@ -1041,6 +1455,11 @@ function renderFlow(FLOW){
   var cached = readData();
   if (cached && getCfg()) draw(cached, 'tasks');
   load(false, 'tasks');
+  // Вернулись к уже открытому приложению — берём свежие данные. «Операции» не трогаем: там может идти выбор статей.
+  document.addEventListener('visibilitychange', function(){
+    var tab = (window.FLOW_STATE || {}).tab || 'tasks';
+    if (!document.hidden && !$('app').hidden && tab !== 'ops' && Date.now() - loadedAt > 20000) load(false, tab);
+  });
 
   // Ссылка «настройки» в шапке
   var hdr = document.querySelector('#app header .muted');
