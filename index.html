@@ -204,6 +204,7 @@ details.cat[open]>summary .nm::before{transform:rotate(90deg)}
 .lab .nm{min-width:0;overflow-wrap:anywhere}
 .lab .am{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .lab .pill{display:inline-block;margin-top:4px}
+.lab-desc{font-size:12px;color:var(--muted);line-height:1.35;margin:2px 0 3px}
 .lab-note{margin:0 0 12px}
 </style>
 </head>
@@ -294,8 +295,8 @@ details.cat[open]>summary .nm::before{transform:rotate(90deg)}
       </div>
     </div>
     <div class="seg"><button id="finM">Месяц</button><button id="finY">Весь год</button></div>
-    <div id="finAdd"></div>
     <div id="finBody"></div>
+    <div id="finAdd"></div>
   </div>
 
   <div id="tabGoals" style="display:none">
@@ -369,7 +370,7 @@ function renderFlow(FLOW){
   $('tabBtnHealth').onclick = function(){ showTab('health'); };
   if ($('tabBtnOps')) $('tabBtnOps').onclick = function(){ showTab('ops'); };
   // Список лет запоминаем: если финансы не прочитались, он приходит неполным
-  K.years = (K.years || []).concat(D.years || [], D.year).filter(function(y, i, a){ return a.indexOf(y) === i; }).sort();
+  K.years = (K.years || []).concat(D.years || [], D.year).filter(function(y, i, a){ return a.indexOf(y) === i; }).sort(function(a, b){ return b - a; });
   $('years').innerHTML = '';
   K.years.forEach(function(y){
     var b = document.createElement('button'); b.textContent = y; b.className = y === D.year ? 'on' : '';
@@ -736,7 +737,7 @@ function renderFlow(FLOW){
   }
 
   var sec = function(ms){ return (ms / 1000).toFixed(1).replace('.', ',') + ' с'; };
-  $('foot').textContent = D.ms ? 'Загрузка: задачи ' + sec(D.ms.tasks) + ' · финансы ' + sec(D.ms.finance) + ' · цели ' + sec(D.ms.goals) : '';
+  $('foot').textContent = D.ms ? 'Загрузка: задачи ' + sec(D.ms.tasks) + ' · финансы ' + sec(D.ms.finance) + ' · цели ' + sec(D.ms.goals) + (D.ms.health != null ? ' · здоровье ' + sec(D.ms.health) : '') : '';
 
   renderDay(); renderMonth(); renderYear(); renderFin(); renderGoals(); renderHealth(); showTab(tab);
 }
@@ -1024,7 +1025,7 @@ function renderFlow(FLOW){
     var L = leafs(D.finance); if (!L.rows.length) return;
     var again = function(){ addForm(D); }, to = String(D.year) === D.today.slice(0, 4) ? D.today : D.year + '-12-31', from = D.year + '-01-01';
     if (A.msg) b.appendChild(note(A.msg, A.err));
-    if (!A.open){ b.appendChild(btn('op-main fa-open', '＋ Добавить вручную', function(){ A.open = true; A.msg = ''; again(); })); return; }
+    if (!A.open){ b.appendChild(btn('op-main fa-open', '＋ Добавить вручную', function(){ A.open = true; A.msg = ''; again(); b.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); })); return; }
     if (!A.id) A.id = newId();
     if (!A.date || A.date < from || A.date > to) A.date = to;
     var row = L.rows.filter(function(r){ return r.key === A.key; })[0]; if (!row) A.key = '';
@@ -1211,11 +1212,112 @@ function renderFlow(FLOW){
       n.appendChild(box); b.appendChild(n);
     }
   }
+  /* ---------- Краткие пояснения к показателям анализов ---------- */
+
+  var LAB_INFO = [
+    [/гликирован|hba1c/i, 'Средний уровень сахара в крови за последние 2–3 месяца; главный маркер риска диабета.'],
+    [/средн\w*\s+концентрац\w*\s+гемоглоб|\bmchc\b/i, 'Насыщенность эритроцитов гемоглобином; помогает уточнить причину анемии.'],
+    [/средн\w*\s+содержан\w*\s+гемоглоб|\bmch\b/i, 'Сколько гемоглобина в одном эритроците; снижается при нехватке железа.'],
+    [/средн\w*\s+объ[её]м\s+эритроц|\bmcv\b/i, 'Размер эритроцитов; низкий — чаще нехватка железа, высокий — нехватка B12 или фолатов.'],
+    [/распределен\w*\s+эритроц|анизоцитоз|\brdw/i, 'Разброс эритроцитов по размеру; ранний признак дефицита железа или витаминов.'],
+    [/гемоглобин|\bhgb\b|\bhb\b/i, 'Переносит кислород к органам; при снижении появляются усталость, слабость и одышка.'],
+    [/гематокрит|\bhct\b/i, 'Доля эритроцитов в крови; отражает густоту крови, уровень гидратации и анемию.'],
+    [/ретикулоцит/i, 'Молодые эритроциты; показывают, насколько активно костный мозг обновляет кровь.'],
+    [/эритроцит|\brbc\b/i, 'Красные клетки крови, доставляющие кислород тканям.'],
+    [/лейкоцит|\bwbc\b/i, 'Клетки иммунитета; растут при инфекциях и воспалении, снижаются при истощении или вирусах.'],
+    [/нейтрофил|\bneu/i, 'Защищают в основном от бактериальных инфекций и острого воспаления.'],
+    [/лимфоцит|\blym/i, 'Отвечают за противовирусный и долговременный иммунитет.'],
+    [/моноцит|\bmon/i, 'Очищают ткани от очагов воспаления и участвуют в иммунном ответе.'],
+    [/эозинофил|\beos/i, 'Повышаются при аллергии, астме или паразитарных инфекциях.'],
+    [/базофил|\bbas/i, 'Участвуют в аллергических и воспалительных реакциях.'],
+    [/средн\w*\s+объ[её]м\s+тромбоц|\bmpv\b/i, 'Размер тромбоцитов; показывает скорость их обновления в костном мозге.'],
+    [/тромбокрит|\bpct\b/i, 'Доля объёма крови, которую занимают тромбоциты; влияет на свёртываемость.'],
+    [/распределен\w*\s+тромбоц|\bpdw\b/i, 'Разброс тромбоцитов по размеру; оценивается вместе с общим числом тромбоцитов.'],
+    [/тромбоцит|\bplt\b/i, 'Отвечают за свёртывание крови и остановку кровотечений.'],
+    [/\bсоэ\b|\besr\b|оседан\w*\s+эритроц/i, 'Неспецифический маркер воспаления в организме.'],
+    [/де\s*ритис/i, 'Соотношение АСТ/АЛТ; помогает отличить нагрузку на печень от нагрузки на сердце или мышцы.'],
+    [/аланин|\bалт\b|\balt\b/i, 'Фермент клеток печени; повышается при её перегрузке, воспалении или жировом гепатозе.'],
+    [/аспартат|\bаст\b|\bast\b/i, 'Фермент печени, сердца и мышц; растёт при их повреждении или после тяжёлых тренировок.'],
+    [/гамма.?глутамил|\bггт|\bggt\b/i, 'Чувствительный маркер застоя желчи и нагрузки на печень (в том числе от алкоголя и лекарств).'],
+    [/щелочн\w*\s+фосфатаз|\bщф\b|\balp\b/i, 'Отражает состояние желчных путей, печени и костной ткани.'],
+    [/прям\w*\s+билирубин|билирубин\s+прям/i, 'Связанный билирубин; растёт при нарушении оттока желчи или проблемах с печенью.'],
+    [/непрям\w*\s+билирубин|билирубин\s+непрям/i, 'Свободный билирубин; повышается при усиленном распаде эритроцитов или синдроме Жильбера.'],
+    [/билирубин/i, 'Желчный пигмент; показывает, как печень перерабатывает и выводит продукты распада гемоглобина.'],
+    [/альбумин/i, 'Главный белок крови; переносит вещества, удерживает жидкость в сосудах, отражает работу печени и питание.'],
+    [/общий\s+белок|белок\s+общий/i, 'Общий запас белков в крови; отражает питание, работу печени, почек и иммунитета.'],
+    [/амилаз/i, 'Фермент поджелудочной железы; повышается при её воспалении.'],
+    [/липаз/i, 'Фермент поджелудочной железы для расщепления жиров; точный маркер её состояния.'],
+    [/лактатдегидрогеназ|\bлдг\b|\bldh\b/i, 'Фермент большинства клеток; растёт при повреждении тканей, мышц или воспалении.'],
+    [/креатинкиназ|\bкфк\b|\bck\b/i, 'Фермент мышц и сердца; повышается после интенсивных нагрузок или при повреждении мышц.'],
+    [/клубочков\w*\s+фильтрац|\bскф\b|egfr/i, 'Расчётная скорость очистки крови почками — главный показатель их работы.'],
+    [/креатинин/i, 'Продукт работы мышц, который выводят почки; рост указывает на снижение фильтрации почек.'],
+    [/мочевин/i, 'Продукт распада белка; показывает, как почки выводят азот и сколько белка в рационе.'],
+    [/мочев\w*\s+кислот/i, 'Продукт обмена пуринов; избыток повышает риск подагры и камней в почках.'],
+    [/липопротеин\w*\s+низк|\bлпнп\b|\bldl\b/i, '«Плохой» холестерин: при избытке откладывается в стенках сосудов и образует бляшки.'],
+    [/липопротеин\w*\s+высок|\bлпвп\b|\bhdl\b/i, '«Хороший» холестерин: помогает выводить лишние жиры из сосудов и защищает сердце.'],
+    [/липопротеин\w*\s+очень\s+низк|\bлпонп\b|\bvldl\b/i, 'Переносит триглицериды в крови; повышенный уровень ускоряет атеросклероз.'],
+    [/триглицерид/i, 'Жиры крови — запас энергии; растут при избытке сладкого, мучного, алкоголя и лишнем весе.'],
+    [/атерогенност/i, 'Соотношение «плохих» и «хороших» жиров крови; оценивает риск атеросклероза.'],
+    [/холестерин/i, 'Нужен для гормонов и мембран клеток; важен баланс между ЛПНП и ЛПВП для здоровья сосудов.'],
+    [/гомоцистеин/i, 'Аминокислота: при повышении повреждает стенки сосудов; зависит от витаминов B6, B9 и B12.'],
+    [/homa/i, 'Индекс инсулинорезистентности: показывает, насколько клетки чувствительны к инсулину.'],
+    [/глюкоз/i, 'Главный источник энергии; повышение натощак говорит о риске инсулинорезистентности или диабета.'],
+    [/инсулин/i, 'Гормон, проводящий глюкозу в клетки; высокий уровень натощак указывает на инсулинорезистентность.'],
+    [/с-пептид|c-пептид/i, 'Показывает, сколько собственного инсулина вырабатывает поджелудочная железа.'],
+    [/ферритин/i, 'Главный запас железа в организме; при снижении страдают энергия, концентрация, сон и волосы.'],
+    [/насыщен\w*\s+трансферрин|ожсс|лжсс|трансферрин/i, 'Показывает, как кровь переносит железо и есть ли скрытый дефицит.'],
+    [/железо/i, 'Участвует в переносе кислорода и выработке энергии; сильно колеблется в течение дня.'],
+    [/витамин\s*d|25.?oh/i, 'Влияет на иммунитет, кости, настроение, уровень энергии и обмен кальция.'],
+    [/витамин\s*b12|цианокобаламин/i, 'Нужен для нервной системы, памяти, энергии и кроветворения.'],
+    [/фолиев|фолат|витамин\s*b9/i, 'Участвует в делении клеток, кроветворении и снижении гомоцистеина.'],
+    [/магний|\bmg\b/i, 'Важен для нервной системы, сна, мышц и нормального сердечного ритма.'],
+    [/кальций|\bca\b/i, 'Основа костей и зубов; нужен для работы мышц, нервов и свёртывания крови.'],
+    [/калий|\bk\b/i, 'Регулирует сердечный ритм, давление и водно-солевой баланс.'],
+    [/натрий|\bna\b/i, 'Удерживает воду в организме и участвует в передаче нервных импульсов.'],
+    [/хлор/i, 'Поддерживает кислотно-щелочной и водный баланс вместе с натрием.'],
+    [/фосфор/i, 'Участвует в энергетическом обмене и прочности костей.'],
+    [/цинк/i, 'Поддерживает иммунитет, кожу, заживление тканей и выработку тестостерона.'],
+    [/тиреотроп|\bттг\b|\btsh\b/i, 'Главный регулятор щитовидной железы; влияет на обмен веществ, вес, температуру и энергию.'],
+    [/антител\w*\s+к\s+тиреопероксидаз|ат.?тпо/i, 'Маркер аутоиммунного воспаления щитовидной железы.'],
+    [/антител\w*\s+к\s+тиреоглобулин|ат.?тг/i, 'Антитела к белку щитовидной железы; оцениваются при её аутоиммунных нарушениях.'],
+    [/т4|тироксин/i, 'Основной гормон щитовидной железы; задаёт темп обмена веществ и уровень энергии.'],
+    [/т3|трийодтиронин/i, 'Самый активный гормон щитовидной железы; ускоряет обмен веществ и работу сердца.'],
+    [/свободн\w*\s+тестостерон|тестостерон\s+свобод/i, 'Биологически активная часть тестостерона, доступная тканям; влияет на тонус, мышцы и либидо.'],
+    [/тестостерон/i, 'Ключевой мужской гормон: влияет на мышечную массу, энергию, настроение, кости и либидо.'],
+    [/гспг|\bshbg\b|глобулин.*связывающ/i, 'Белок, связывающий половые гормоны; определяет, какая доля тестостерона остаётся активной.'],
+    [/эстрадиол/i, 'Участвует в регуляции костной ткани, сосудов, жирового обмена и либидо.'],
+    [/пролактин/i, 'Реагирует на стресс и недосып; избыток способен снижать тестостерон и либидо.'],
+    [/лютеинизирующ|\bлг\b|\blh\b/i, 'Стимулирует выработку тестостерона (у мужчин) и овуляцию (у женщин).'],
+    [/фолликулостимулирующ|\bфсг\b|\bfsh\b/i, 'Регулирует работу половых желез и репродуктивную функцию.'],
+    [/кортизол/i, 'Гормон стресса и бодрствования; регулирует давление, сахар крови и реакцию на нагрузки.'],
+    [/дгэа|dhea/i, 'Гормон надпочечников, предшественник половых гормонов; отражает резерв адаптации к стрессу.'],
+    [/с-реактивн|с реактивн|\bсрб\b|\bcrp\b/i, 'Чувствительный маркер острого или скрытого воспаления и сосудистого риска.'],
+    [/ревматоидн\w*\s+фактор/i, 'Антитела, повышающиеся при аутоиммунном воспалении суставов и тканей.'],
+    [/антистрептолизин|асло/i, 'Показывает недавний контакт со стрептококковой инфекцией (ангина, тонзиллит).'],
+    [/иммуноглобулин\s*e|\bige\b/i, 'Маркер склонности к аллергическим реакциям.'],
+    [/\bмно\b|\binr\b|протромбин/i, 'Скорость свёртывания крови; важен для оценки риска тромбов и кровотечений.'],
+    [/ачтв|aptt/i, 'Время свёртывания плазмы; оценивает работу факторов свёртывания.'],
+    [/фибриноген/i, 'Белок, формирующий кровяной сгусток; также повышается при воспалении.'],
+    [/д-димер|d-димер|d-dimer/i, 'Продукт распада тромбов; используется для исключения тромбоза.'],
+    [/\bпса\b|\bpsa\b|простатспецифич/i, 'Белок предстательной железы; используется для контроля здоровья простаты.'],
+    [/относительн\w*\s+плотност|удельн\w*\s+вес/i, 'Показывает, насколько хорошо почки концентрируют мочу и хватает ли жидкости.'],
+    [/\bph\b|кислотност|реакция\s+мочи/i, 'Кислотность среды; влияет на риск образования солей и камней в почках.'],
+    [/кетон/i, 'Появляются при нехватке углеводов, голодании, интенсивных нагрузках или нарушении обмена сахара.'],
+    [/нитрит/i, 'Признак наличия бактерий в мочевыводящих путях.'],
+    [/уробилиноген/i, 'Продукт распада билирубина; растёт при нагрузке на печень.']
+  ];
+  function labDesc(name){
+    var s = String(name || '');
+    for (var i = 0; i < LAB_INFO.length; i++) if (LAB_INFO[i][0].test(s)) return LAB_INFO[i][1];
+    return '';
+  }
+
   function section(w, name, rows, older){
     w.appendChild(el('h4', '', name));
     rows.forEach(function(r){
       var v = verdict(r), row = el('div', 'lab'), a = el('div', 'nm'), z = el('div', 'am');
       a.appendChild(el('div', '', r[2]));
+      var desc = labDesc(r[2]); if (desc) a.appendChild(el('div', 'lab-desc', desc));
       var norm = r[5] && r[6] ? 'норма ' + r[5] + ' – ' + r[6] : r[6] ? 'норма до ' + r[6] : r[5] ? 'норма от ' + r[5] : r[7]; if (norm) a.appendChild(el('div', 'muted', norm));
       var was = older.filter(function(o){ return o.has[r[2]]; }).slice(0, 3).map(function(o){ return o.has[r[2]][3].replace(/\*$/, '') + ' (' + ru(o.d) + ')'; });
       if (was.length) a.appendChild(el('div', 'muted', 'раньше: ' + was.join(', ')));
@@ -1239,29 +1341,60 @@ function renderFlow(FLOW){
     if (cell || row.length){ row.push(cell); rows.push(row); }
     return rows;
   }
-  // Первая строка файла — служебная, вторая — названия колонок (иногда с приставкой com.samsung.health.….)
+  // Первая строка файла обычно служебная, вторая — названия колонок (иногда с приставкой com.samsung.health.….)
   function records(text){
-    var r = csv(text.replace(/^\ufeff/, '')), h = (r[1] || []).map(function(x){ return x.replace(/^com\.samsung\..*\./, ''); });
-    return r.slice(2).map(function(x){ var o = {}; h.forEach(function(k, i){ if (k && !o[k]) o[k] = x[i] || ''; }); return o; });
+    var r = csv(text.replace(/^\ufeff/, ''));
+    var hi = (r[0] || []).some(function(x){ return /(?:^|\.)(?:start_time|day_time|step_count|bed_time)$/i.test(x); }) ? 0 : 1;
+    var h = (r[hi] || []).map(function(x){ return x.replace(/^com\.samsung\..*\./, ''); });
+    return r.slice(hi + 1).map(function(x){ var o = {}; h.forEach(function(k, i){ if (k && !o[k]) o[k] = x[i] || ''; }); return o; });
   }
-  function utc(s){ return /^\d{12,}$/.test(s) ? Number(s) : Date.parse(s.replace(' ', 'T').replace(/(\.\d+)?$/, 'Z')); }
+  function utc(s){
+    if (s == null) return NaN;
+    s = String(s).trim();
+    if (!s) return NaN;
+    if (/^\d{12,}$/.test(s)) return Number(s);
+    if (/^\d{10}$/.test(s)) return Number(s) * 1000;
+    if (/[zZ]|[+-]\d\d:?\d\d$/.test(s)) return Date.parse(s.replace(' ', 'T'));
+    return Date.parse(s.replace(' ', 'T').replace(/(\.\d+)?$/, 'Z'));
+  }
+  var SAM_STEPS = /pedometer_day_summary\.|step_daily_trend\./i;
+  var SAM_STAGE = /sleep_stage\./i;
+  var SAM_SLEEP = /(?:^|[._])(?:s?health\.)?sleep(?:\.|_combined\.)/i;
   // files: [{name, text}] → {steps: [[дата, шаги]], sleep: [строка листа «Сон»]}. Время в выгрузке — UTC и отдельно сдвиг.
   function parseSamsung(files){
-    var by = {}, stages = {}, sleep = [];
+    var by = {}, stages = {}, sleep = [], seenSleep = {};
     var of = function(re){ return files.filter(function(f){ return re.test(f.name); }).reduce(function(a, f){ return a.concat(records(f.text)); }, []); };
-    of(/pedometer_day_summary\.|step_daily_trend\./).forEach(function(r){
+    of(SAM_STEPS).forEach(function(r){
       var t = utc(r.day_time), n = Math.round(Number(r.step_count || r.count)); if (!t || !(n > 0)) return;
       // Телефон, часы и общий итог идут отдельными строками; общий всегда не меньше остальных
       var d = new Date(t).toISOString().slice(0, 10); by[d] = Math.max(by[d] || 0, n);
     });
-    of(/\.sleep_stage\./).forEach(function(r){ (stages[r.sleep_id] = stages[r.sleep_id] || []).push(r); });
-    of(/shealth\.sleep\.\d/).forEach(function(r){
-      var a = utc(r.start_time), b = utc(r.end_time), z = /([+-])(\d\d):?(\d\d)/.exec(r.time_offset || ''); if (!(b > a)) return;
-      var off = z ? (z[1] === '-' ? -1 : 1) * (Number(z[2]) * 60 + Number(z[3])) * 6e4 : -new Date(b).getTimezoneOffset() * 6e4;
-      var loc = function(t){ return new Date(t + off).toISOString().slice(0, 16).replace('T', ' '); }, m = { 40001: 0, 40002: 0, 40003: 0, 40004: 0 };
-      (stages[r.datauuid] || []).forEach(function(g){ if (g.stage in m) m[g.stage] += (utc(g.end_time) - utc(g.start_time)) / 6e4; });
-      var min = Math.round(m[40002] + m[40003] + m[40004]) || Math.round((b - a) / 6e4);
-      sleep.push([loc(b).slice(0, 10), loc(a), loc(b), min, Math.round(m[40003]), Math.round(m[40002]), Math.round(m[40004]), Math.round(m[40001]), '', r.datauuid || loc(b)].map(String));
+    of(SAM_STAGE).forEach(function(r){
+      var id = r.sleep_id || r.datauuid;
+      if (id) (stages[id] = stages[id] || []).push(r);
+    });
+    // Сначала основные файлы sleep, затем sleep_combined — чтобы при наличии обоих не дублировать записи
+    var sleepFiles = files.filter(function(f){ return SAM_SLEEP.test(f.name) && !SAM_STAGE.test(f.name); })
+      .sort(function(a, b){ return (/sleep_combined/i.test(a.name) ? 1 : 0) - (/sleep_combined/i.test(b.name) ? 1 : 0); });
+    sleepFiles.forEach(function(f){
+      records(f.text).forEach(function(r){
+        var a = utc(r.start_time || r.bed_time || r.original_bed_time);
+        var b = utc(r.end_time || r.wake_time || r.original_wake_time);
+        if (!(b > a)) return;
+        var z = /([+-])(\d\d):?(\d\d)/.exec(r.time_offset || '');
+        var off = z ? (z[1] === '-' ? -1 : 1) * (Number(z[2]) * 60 + Number(z[3])) * 6e4 : -new Date(b).getTimezoneOffset() * 6e4;
+        var loc = function(t){ return new Date(t + off).toISOString().slice(0, 16).replace('T', ' '); }, m = { 40001: 0, 40002: 0, 40003: 0, 40004: 0 };
+        var id = r.datauuid || r.sleep_id || loc(b);
+        var spanKey = loc(a) + '|' + loc(b);
+        if (seenSleep[id] || seenSleep[spanKey]) return;
+        seenSleep[id] = seenSleep[spanKey] = 1;
+        (stages[id] || []).forEach(function(g){
+          var ga = utc(g.start_time), gb = utc(g.end_time);
+          if (g.stage in m && gb > ga) m[g.stage] += (gb - ga) / 6e4;
+        });
+        var min = Math.round(m[40002] + m[40003] + m[40004]) || Math.round(Number(r.sleep_duration)) || Math.round((b - a) / 6e4);
+        sleep.push([loc(b).slice(0, 10), loc(a), loc(b), min, Math.round(m[40003]), Math.round(m[40002]), Math.round(m[40004]), Math.round(m[40001]), '', id].map(String));
+      });
     });
     return { steps: Object.keys(by).sort().map(function(d){ return [d, String(by[d])]; }), sleep: sleep };
   }
@@ -1273,14 +1406,23 @@ function renderFlow(FLOW){
     var inp = el('input'), msg = el('div'); inp.type = 'file'; inp.multiple = true; inp.style.display = 'none'; inp.id = 'samsungFile';
     var say = function(t, e){ msg.innerHTML = ''; msg.appendChild(O.note(t, e)); };
     inp.onchange = function(){
-      var fs = Array.prototype.filter.call(inp.files, function(f){ return /pedometer_day_summary\.|step_daily_trend\.|sleep_stage\.|shealth\.sleep\.\d/.test(f.name); });
+      var all = Array.prototype.slice.call(inp.files);
+      var fs = all.filter(function(f){ return SAM_STEPS.test(f.name) || SAM_STAGE.test(f.name) || SAM_SLEEP.test(f.name); });
       inp.disabled = true; say('Читаю…');
       Promise.all(fs.map(function(f){ return f.text().then(function(t){ return { name: f.name, text: t }; }); })).then(function(x){
         var r = parseSamsung(x);
-        if (!r.steps.length && !r.sleep.length) throw new Error('В выбранных файлах нет шагов и сна. Нужны файлы, в названии которых есть pedometer_day_summary, sleep и sleep_stage.');
+        if (!r.steps.length && !r.sleep.length){
+          var sleepLike = all.filter(function(f){ return /sleep/i.test(f.name); }).map(function(f){ return f.name; });
+          throw new Error('В выбранных файлах нет шагов и сна. Нужны файлы pedometer_day_summary, sleep (или sleep_combined) и sleep_stage.' + (sleepLike.length ? ' Найдены похожие: ' + sleepLike.join(', ') : ''));
+        }
         say('Записываю: дней с шагами ' + r.steps.length + ', записей сна ' + r.sleep.length + '…');
         return window.flowPost('samsung', r).then(function(){
-          say('Готово. Дней с шагами: ' + r.steps.length + ', записей сна: ' + r.sleep.length + '.');
+          var extra = '';
+          if (!r.sleep.length){
+            var hasSleepFile = all.some(function(f){ return /sleep/i.test(f.name); });
+            extra = hasSleepFile ? ' (файлы сна были, но без записей)' : ' (файлы со словом sleep не выбраны)';
+          }
+          say('Готово. Дней с шагами: ' + r.steps.length + ', записей сна: ' + r.sleep.length + extra + '.');
           if (window.onFlowChanged) window.onFlowChanged();
         });
       }).catch(function(e){ say(e.message || String(e), true); }).then(function(){ inp.disabled = false; inp.value = ''; });
