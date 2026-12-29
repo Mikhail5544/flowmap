@@ -206,6 +206,23 @@ details.cat[open]>summary .nm::before{transform:rotate(90deg)}
 .lab .pill{display:inline-block;margin-top:4px}
 .lab-desc{font-size:12px;color:var(--muted);line-height:1.35;margin:2px 0 3px}
 .lab-note{margin:0 0 12px}
+.img-ph{padding:14px;border:1px dashed var(--line);border-radius:10px;text-align:center;font-size:13px;color:var(--muted);margin:4px 0 12px}
+.seg4 button{font-size:12px;padding:7px 2px}
+.macro{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.macro>div{background:var(--bg);border-radius:10px;padding:8px 6px;text-align:center}
+.macro .mv{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.macro .ml{font-size:11px;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:999px;padding:6px 11px;font:inherit;font-size:13px;cursor:pointer}
+.chip.on{background:var(--accent);color:var(--card);border-color:var(--accent)}
+.lf-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.lf-row:first-child{border-top:0}
+.lf-del{border:0;background:transparent;color:var(--muted);font:inherit;font-size:16px;padding:2px 6px;cursor:pointer}
+.tr-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px}
+.tr-grid input{width:100%;min-width:0;font:inherit;font-size:16px;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+.port-row{display:flex;gap:6px;margin:8px 0}
+.port-row button{flex:1;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:8px;padding:6px 0;font:inherit;font-size:13px}
+.port-row button.on{background:var(--accent);color:var(--card);border-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -229,7 +246,7 @@ details.cat[open]>summary .nm::before{transform:rotate(90deg)}
 </div>
 <div class="wrap" id="app" hidden>
   <header>
-    <h1>Flow Map <span id="year"></span></h1>
+    <h1>Flow Map</h1>
     <span class="muted"><span id="updated"></span> · <a id="refresh" href="#">обновить</a></span>
   </header>
 
@@ -238,7 +255,6 @@ details.cat[open]>summary .nm::before{transform:rotate(90deg)}
     <button id="tabBtnFin" role="tab">Финансы</button>
     <button id="tabBtnGoals" role="tab">Цели</button>
     <button id="tabBtnHealth" role="tab">Здоровье</button>
-    <button id="tabBtnOps" role="tab">Операции</button>
   </div>
 
   <div id="tabTasks">
@@ -297,14 +313,14 @@ details.cat[open]>summary .nm::before{transform:rotate(90deg)}
     <div class="seg"><button id="finM">Месяц</button><button id="finY">Весь год</button></div>
     <div id="finBody"></div>
     <div id="finAdd"></div>
+    <div id="opsBody"></div>
   </div>
 
   <div id="tabGoals" style="display:none">
     <div class="row" style="margin-bottom:8px"><span class="muted" id="goalSub"></span><button class="linkbtn" id="goalAll"></button></div>
     <div id="goalBody"></div>
   </div>
-  <div id="tabHealth" style="display:none"><div class="seg"><button id="hsDay">Шаги и сон</button><button id="hsLabs">Анализы</button></div><div id="healthBody"></div><div id="healthFile"></div><div id="healthLabs"></div></div>
-  <div id="tabOps" style="display:none"><div id="opsBody"></div></div>
+  <div id="tabHealth" style="display:none"><div class="seg seg4"><button id="hsDay">Шаги и сон</button><button id="hsFood">Питание</button><button id="hsTrain">Спорт</button><button id="hsLabs">Анализы</button></div><div id="healthBody"></div><div id="healthFile"></div><div id="healthFood"></div><div id="healthTrain"></div><div id="healthLabs"></div></div>
   <div class="muted foot" id="foot"></div>
   <nav class="years" id="years" aria-label="Год"></nav>
 </div>
@@ -338,7 +354,6 @@ function renderFlow(FLOW){
   }
   function pill(el, st, text){ el.className = 'pill s-' + st; el.textContent = text; }
 
-  $('year').textContent = D.year;
   $('updated').textContent = D.updated || '';
   var tab = K.tab || (D.tab === 'fin' || D.tab === 'goals' || D.tab === 'health' ? D.tab : 'tasks');
   function refreshHref(){ return window.APP_URL ? APP_URL + '?key=' + encodeURIComponent(APP_KEY) + '&refresh=1&year=' + D.year + '&tab=' + tab : '#'; }
@@ -349,16 +364,15 @@ function renderFlow(FLOW){
   };
   function showTab(t){
     tab = K.tab = t;
-    // «Операции» есть только на отдельной странице (web/), поэтому вкладку может быть не найти
-    [['tasks', 'Tasks'], ['fin', 'Fin'], ['goals', 'Goals'], ['health', 'Health'], ['ops', 'Ops']].forEach(function(x){
+    [['tasks', 'Tasks'], ['fin', 'Fin'], ['goals', 'Goals'], ['health', 'Health']].forEach(function(x){
       if (!$('tab' + x[1])) return;
       $('tab' + x[1]).style.display = t === x[0] ? '' : 'none';
       $('tabBtn' + x[1]).className = t === x[0] ? 'on' : '';
     });
     if (t === 'goals') loadImages();
     $('refresh').href = refreshHref();
-    // Цели и загрузка справок от года не зависят
-    var show = t !== 'goals' && t !== 'ops';
+    // Цели от года не зависят
+    var show = t !== 'goals';
     $('years').style.display = show ? '' : 'none';
     $('years').parentNode.classList.toggle('has-years', show);
     if (show && $('years').querySelector('.on')) $('years').scrollLeft = $('years').querySelector('.on').offsetLeft - $('years').clientWidth / 2 + 30;
@@ -368,7 +382,6 @@ function renderFlow(FLOW){
   $('tabBtnFin').onclick = function(){ showTab('fin'); };
   $('tabBtnGoals').onclick = function(){ showTab('goals'); };
   $('tabBtnHealth').onclick = function(){ showTab('health'); };
-  if ($('tabBtnOps')) $('tabBtnOps').onclick = function(){ showTab('ops'); };
   // Список лет запоминаем: если финансы не прочитались, он приходит неполным
   K.years = (K.years || []).concat(D.years || [], D.year).filter(function(y, i, a){ return a.indexOf(y) === i; }).sort(function(a, b){ return b - a; });
   $('years').innerHTML = '';
@@ -623,7 +636,17 @@ function renderFlow(FLOW){
     if (tab !== 'goals' || !window.flowImage) return;
     Array.prototype.forEach.call(document.querySelectorAll('#goalBody details[open] img[data-src]'), function(im){
       var src = im.getAttribute('data-src'); im.removeAttribute('data-src');
-      window.flowImage(src, K.goalsVer, function(url){ im.src = url; im.style.display = ''; }, function(){ im.setAttribute('data-src', src); });
+      var ph = im.previousSibling && im.previousSibling.className === 'img-ph' ? im.previousSibling : null;
+      if (!ph){ ph = el('div', 'img-ph', 'Загружаю картинку…'); im.parentNode.insertBefore(ph, im); }
+      else ph.textContent = 'Загружаю картинку…';
+      window.flowImage(src, K.goalsVer, function(url){
+        if (ph && ph.parentNode) ph.parentNode.removeChild(ph);
+        im.src = url; im.style.display = '';
+      }, function(){
+        im.setAttribute('data-src', src);
+        ph.innerHTML = ''; ph.appendChild(document.createTextNode('Не удалось загрузить картинку · '));
+        var b = el('button', 'linkbtn', 'Повторить'); b.type = 'button'; b.onclick = loadImages; ph.appendChild(b);
+      });
     });
   }
 
@@ -884,16 +907,18 @@ function renderFlow(FLOW){
 
   function start(msg, isErr){
     var b = box(); b.innerHTML = '';
-    var c = el('div', 'card');
-    c.appendChild(el('h2', '', 'Операции из банка'));
+    var d = el('details', 'card sec'); d.open = !!msg;
+    d.appendChild(el('summary', '', 'Операции из банка (PDF)'));
+    var c = el('div', 'doc');
     c.appendChild(el('div', 'muted op-help', 'В приложении Т-Банка закажите «Справку о движении средств» в PDF и сохраните её. Здесь выберите файл, можно сразу несколько. Файл остаётся на телефоне.'));
     var inp = el('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf'; inp.multiple = true; inp.id = 'opsFile'; inp.style.display = 'none';
     inp.onchange = function(){ if (inp.files.length) open(Array.prototype.slice.call(inp.files)); };
     c.appendChild(inp);
     c.appendChild(btn('op-main', 'Выбрать справку', function(){ inp.click(); }));
     c.appendChild(btn('linkbtn', 'Отменить последнюю запись', undo));
-    b.appendChild(c);
-    if (msg) b.insertBefore(note(msg, isErr), c);
+    d.appendChild(c);
+    b.appendChild(d);
+    if (msg) b.insertBefore(note(msg, isErr), d);
   }
   function note(text, isErr){ return el('div', 'card op-note' + (isErr ? ' err' : ''), text); }
   function busy(text){ box().innerHTML = ''; box().appendChild(note(text)); }
@@ -1045,7 +1070,7 @@ function renderFlow(FLOW){
         A.busy = false; A.err = r.errors.length > 0;
         if (A.err) A.msg = 'Не записано: ' + r.errors.join('; ');
         else {
-          A.msg = (r.written ? 'Записано: ' : 'Уже было записано: ') + window.flowItemName(row.name) + ', ' + fmt(Math.round(n)) + ' ₽ за ' + A.date.slice(8) + '.' + A.date.slice(5, 7) + '. Ошиблись — «Операции» → «Отменить последнюю запись».';
+          A.msg = (r.written ? 'Записано: ' : 'Уже было записано: ') + window.flowItemName(row.name) + ', ' + fmt(Math.round(n)) + ' ₽ за ' + A.date.slice(8) + '.' + A.date.slice(5, 7) + '. Ошиблись — ниже «Операции из банка» → «Отменить последнюю запись».';
           A.id = ''; A.sum = ''; A.note = '';
           if (window.onFlowChanged) window.onFlowChanged();
         }
@@ -1175,11 +1200,247 @@ function renderFlow(FLOW){
 
   /* ---------- Экран ---------- */
 
+  var LIFE = {}, lifeBusy = false, lifeErr = '', lifeDay = '', foodPort = 1, lifeMsg = '', lifeMsgErr = false;
+  var trForm = { ex: 'Приседания со штангой', sets: '3', reps: '30', wt: '', note: '' };
+  var addDays = function(d, n){ return new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); };
+  var fmt1 = function(n){ return (Math.round(n * 10) / 10).toLocaleString('ru-RU', { maximumFractionDigits: 1 }); };
+  var fmt0 = function(n){ return Math.round(n).toLocaleString('ru-RU'); };
+
+  function curDay(){
+    if (!D) return '';
+    var max = String(D.year) === D.today.slice(0, 4) ? D.today : D.year + '-12-31', min = D.year + '-01-01';
+    if (!lifeDay || lifeDay < min || lifeDay > max) lifeDay = max;
+    return lifeDay;
+  }
+
+  function loadLife(force){
+    if (!D || lifeBusy) return;
+    if (!force && LIFE[D.year]) return;
+    lifeBusy = true; lifeErr = ''; draw();
+    var y = D.year;
+    window.flowGet('life', { year: y }).then(function(r){
+      LIFE[y] = r;
+    }).catch(function(e){
+      lifeErr = e.message || String(e);
+    }).then(function(){
+      lifeBusy = false; draw();
+    });
+  }
+
+  function dayBar(box, title){
+    var d = curDay(), min = D.year + '-01-01', max = String(D.year) === D.today.slice(0, 4) ? D.today : D.year + '-12-31';
+    var card = el('div', 'card'), row = el('div', 'row'), tt = el('div'), nav = el('div', 'nav');
+    tt.appendChild(el('h2', '', title));
+    tt.appendChild(el('div', 'muted', (d === D.today ? 'Сегодня, ' : '') + ru(d)));
+    [['‹', 'Предыдущий день', -1, d <= min], ['›', 'Следующий день', 1, d >= max]].forEach(function(q){
+      var b = el('button', '', q[0]); b.type = 'button'; b.setAttribute('aria-label', q[1]); b.disabled = q[3];
+      b.onclick = function(){ lifeDay = addDays(d, q[2]); lifeMsg = ''; draw(); };
+      nav.appendChild(b);
+    });
+    row.appendChild(tt); row.appendChild(nav); card.appendChild(row); box.appendChild(card);
+    return d;
+  }
+
+  function drawFood(){
+    var b = $('healthFood'); b.innerHTML = '';
+    if (lifeErr) b.appendChild(O.note(lifeErr, true));
+    if (lifeMsg) b.appendChild(O.note(lifeMsg, lifeMsgErr));
+    var data = D && LIFE[D.year];
+    if (!data){
+      b.appendChild(O.note(lifeBusy ? 'Загружаю рецепты и дневник питания…' : 'Нет данных питания.'));
+      if (!lifeBusy) b.appendChild(btn('op-main', 'Повторить', function(){ loadLife(true); }));
+      return;
+    }
+    var d = dayBar(b, 'Питание');
+    var eaten = data.food.filter(function(x){ return x.d === d; });
+    var tot = eaten.reduce(function(s, x){ s.k += x.kcal; s.p += x.p; s.f += x.f; s.c += x.c; s.fib += x.fib; return s; }, { k: 0, p: 0, f: 0, c: 0, fib: 0 });
+
+    var sc = el('div', 'card');
+    sc.appendChild(el('div', 'muted', 'Итого за день'));
+    sc.appendChild(el('div', 'big', fmt0(tot.k) + ' ккал'));
+    var mc = el('div', 'macro');
+    [['Белки', fmt1(tot.p) + ' г'], ['Жиры', fmt1(tot.f) + ' г'], ['Углев.', fmt1(tot.c) + ' г'], ['Клетч.', fmt1(tot.fib) + ' г']].forEach(function(q){
+      var cell = el('div'); cell.appendChild(el('div', 'mv', q[1])); cell.appendChild(el('div', 'ml', q[0])); mc.appendChild(cell);
+    });
+    sc.appendChild(mc);
+    if (eaten.length){
+      var list = el('div'); list.style.marginTop = '10px';
+      eaten.forEach(function(x){
+        var r = el('div', 'lf-row'), l = el('div'), rt = el('div'); l.style.minWidth = '0'; l.style.flex = '1';
+        l.appendChild(el('div', '', x.name + (x.port !== 1 ? ' ×' + x.port : '')));
+        l.appendChild(el('div', 'muted', fmt0(x.kcal) + ' ккал · Б ' + fmt1(x.p) + ' · Ж ' + fmt1(x.f) + ' · У ' + fmt1(x.c)));
+        if (x.micro) l.appendChild(el('div', 'lab-desc', x.micro));
+        var del = el('button', 'lf-del', '×'); del.type = 'button'; del.setAttribute('aria-label', 'Удалить');
+        del.onclick = function(){
+          del.disabled = true;
+          window.flowPost('food_del', { id: x.id }).then(function(){
+            data.food = data.food.filter(function(q){ return q.id !== x.id; });
+            draw();
+          }).catch(function(e){ lifeMsg = e.message || String(e); lifeMsgErr = true; draw(); });
+        };
+        rt.appendChild(del); r.appendChild(l); r.appendChild(rt); list.appendChild(r);
+      });
+      sc.appendChild(list);
+    } else {
+      sc.appendChild(el('div', 'empty-msg', 'За этот день приёмов пищи ещё нет.'));
+    }
+    b.appendChild(sc);
+
+    var add = el('div', 'card');
+    add.appendChild(el('h2', '', 'Добавить из рецептов'));
+    var defs = data.recipes.filter(function(r){ return r.def; });
+    if (defs.length){
+      var defBtn = btn('op-main', '✓ Добавить типовой день (' + defs.length + ' блюд)', function(){
+        defBtn.disabled = true; lifeMsg = '';
+        var items = defs.map(function(r){
+          return { date: d, name: r.name, port: 1, kcal: r.kcal, p: r.p, f: r.f, c: r.c, fib: r.fib, micro: r.micro, id: 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7) };
+        });
+        window.flowPost('food_add', { items: items }).then(function(){
+          items.forEach(function(x){ data.food.push({ d: x.date, name: x.name, port: x.port, kcal: x.kcal, p: x.p, f: x.f, c: x.c, fib: x.fib, micro: x.micro, id: x.id }); });
+          lifeMsg = 'Типовой день добавлен.'; lifeMsgErr = false; draw();
+        }).catch(function(e){ lifeMsg = e.message || String(e); lifeMsgErr = true; draw(); });
+      });
+      defBtn.style.marginTop = '10px';
+      add.appendChild(defBtn);
+    }
+    var pr = el('div', 'port-row');
+    [0.5, 1, 1.5, 2].forEach(function(k){
+      var pb = btn(foodPort === k ? 'on' : '', '×' + k, function(){ foodPort = k; draw(); });
+      pr.appendChild(pb);
+    });
+    add.appendChild(pr);
+    data.recipes.forEach(function(r){
+      var row = el('div', 'lf-row'), l = el('div'); l.style.minWidth = '0'; l.style.flex = '1';
+      l.appendChild(el('div', '', (r.meal ? r.meal + ': ' : '') + r.name));
+      l.appendChild(el('div', 'muted', fmt0(r.kcal * foodPort) + ' ккал · Б ' + fmt1(r.p * foodPort) + ' · Ж ' + fmt1(r.f * foodPort) + ' · У ' + fmt1(r.c * foodPort)));
+      if (r.micro) l.appendChild(el('div', 'lab-desc', r.micro));
+      var plus = btn('chip', '＋', function(){
+        plus.disabled = true; lifeMsg = '';
+        var item = {
+          date: d, name: r.name, port: foodPort,
+          kcal: Math.round(r.kcal * foodPort), p: Math.round(r.p * foodPort * 10) / 10,
+          f: Math.round(r.f * foodPort * 10) / 10, c: Math.round(r.c * foodPort * 10) / 10,
+          fib: Math.round(r.fib * foodPort * 10) / 10, micro: r.micro,
+          id: 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)
+        };
+        window.flowPost('food_add', { items: [item] }).then(function(){
+          data.food.push({ d: item.date, name: item.name, port: item.port, kcal: item.kcal, p: item.p, f: item.f, c: item.c, fib: item.fib, micro: item.micro, id: item.id });
+          draw();
+        }).catch(function(e){ lifeMsg = e.message || String(e); lifeMsgErr = true; draw(); });
+      });
+      row.appendChild(l); row.appendChild(plus); add.appendChild(row);
+    });
+    add.appendChild(el('div', 'muted', 'Свои блюда и КБЖУ можно править прямо на листе «Рецепты» в таблице Flow Map.'));
+    b.appendChild(add);
+  }
+
+  function drawTrain(){
+    var b = $('healthTrain'); b.innerHTML = '';
+    if (lifeErr) b.appendChild(O.note(lifeErr, true));
+    if (lifeMsg) b.appendChild(O.note(lifeMsg, lifeMsgErr));
+    var data = D && LIFE[D.year];
+    if (!data){
+      b.appendChild(O.note(lifeBusy ? 'Загружаю тренировки…' : 'Нет данных тренировок.'));
+      if (!lifeBusy) b.appendChild(btn('op-main', 'Повторить', function(){ loadLife(true); }));
+      return;
+    }
+    var d = dayBar(b, 'Силовые тренировки');
+    var form = el('div', 'card fa');
+    form.appendChild(el('h2', '', 'Записать упражнение'));
+    var presets = ['Приседания со штангой', 'Подтягивания', 'Отжимания', 'Пресс'];
+    data.workouts.slice().reverse().forEach(function(w){ if (presets.indexOf(w.ex) < 0 && presets.length < 8) presets.push(w.ex); });
+    var chips = el('div', 'chips');
+    presets.forEach(function(name){
+      chips.appendChild(btn('chip' + (trForm.ex === name ? ' on' : ''), name, function(){
+        trForm.ex = name;
+        var prev = data.workouts.slice().reverse().filter(function(w){ return w.ex === name; })[0];
+        if (prev){ trForm.sets = String(prev.sets); trForm.reps = String(prev.reps); trForm.wt = prev.wt ? String(prev.wt) : ''; }
+        else if (/подтягив/i.test(name)){ trForm.sets = '3'; trForm.reps = '10'; trForm.wt = ''; }
+        else if (/присед/i.test(name)){ trForm.sets = '3'; trForm.reps = '30'; }
+        draw();
+      }));
+    });
+    form.appendChild(chips);
+
+    var exIn = el('input'); exIn.type = 'text'; exIn.placeholder = 'Название упражнения'; exIn.value = trForm.ex;
+    exIn.oninput = function(){ trForm.ex = exIn.value; };
+    form.appendChild(exIn);
+
+    var grid = el('div', 'tr-grid');
+    function numField(lbl, key, ph){
+      var box = el('div'); box.appendChild(el('label', 'muted', lbl));
+      var inp = el('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.placeholder = ph; inp.value = trForm[key];
+      inp.oninput = function(){ trForm[key] = inp.value; };
+      box.appendChild(inp); grid.appendChild(box);
+    }
+    numField('Подходы', 'sets', '3');
+    numField('Повторения', 'reps', '30');
+    numField('Вес, кг', 'wt', '—');
+    form.appendChild(grid);
+
+    var saveBtn = btn('op-main', 'Записать', function(){
+      var ex = trForm.ex.trim(), sets = Math.round(Number(trForm.sets)), reps = Math.round(Number(trForm.reps));
+      if (!ex || !(sets > 0) || !(reps > 0)){ lifeMsg = 'Укажите упражнение, подходы и повторения.'; lifeMsgErr = true; draw(); return; }
+      saveBtn.disabled = true; lifeMsg = '';
+      var wt = trForm.wt ? Number(String(trForm.wt).replace(',', '.')) || 0 : 0;
+      var id = 't_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+      window.flowPost('train_add', { date: d, exercise: ex, sets: sets, reps: reps, weight: wt || '', note: trForm.note || '', id: id }).then(function(){
+        data.workouts.push({ d: d, ex: ex, sets: sets, reps: reps, wt: wt, note: trForm.note || '', id: id });
+        lifeMsg = 'Записано: ' + ex + ' ' + sets + '×' + reps + (wt ? ' (' + wt + ' кг)' : '') + '.'; lifeMsgErr = false; draw();
+      }).catch(function(e){ lifeMsg = e.message || String(e); lifeMsgErr = true; draw(); });
+    });
+    form.appendChild(saveBtn);
+    b.appendChild(form);
+
+    var todayW = data.workouts.filter(function(w){ return w.d === d; });
+    var tc = el('div', 'card');
+    tc.appendChild(el('h2', '', 'За ' + ru(d)));
+    if (todayW.length){
+      todayW.forEach(function(w){
+        var row = el('div', 'lf-row'), l = el('div'); l.style.minWidth = '0'; l.style.flex = '1';
+        l.appendChild(el('div', '', w.ex));
+        l.appendChild(el('div', 'muted', w.sets + ' × ' + w.reps + ' (всего ' + (w.sets * w.reps) + ')' + (w.wt ? ' · ' + w.wt + ' кг' : '')));
+        var del = el('button', 'lf-del', '×'); del.type = 'button'; del.setAttribute('aria-label', 'Удалить');
+        del.onclick = function(){
+          del.disabled = true;
+          window.flowPost('train_del', { id: w.id }).then(function(){
+            data.workouts = data.workouts.filter(function(q){ return q.id !== w.id; });
+            draw();
+          }).catch(function(e){ lifeMsg = e.message || String(e); lifeMsgErr = true; draw(); });
+        };
+        row.appendChild(l); row.appendChild(del); tc.appendChild(row);
+      });
+    } else {
+      tc.appendChild(el('div', 'empty-msg', 'За этот день тренировок нет.'));
+    }
+    b.appendChild(tc);
+
+    var byD = {}; data.workouts.forEach(function(w){ (byD[w.d] = byD[w.d] || []).push(w); });
+    var days = Object.keys(byD).sort().reverse().slice(0, 14);
+    if (days.length){
+      var hc = el('div', 'card'); hc.appendChild(el('h2', '', 'Последние тренировки'));
+      days.forEach(function(day){
+        var row = el('div', 'lf-row'), l = el('div'); l.style.minWidth = '0'; l.style.flex = '1';
+        l.appendChild(el('div', '', ru(day)));
+        l.appendChild(el('div', 'muted', byD[day].map(function(w){ return w.ex + ' ' + w.sets + '×' + w.reps + (w.wt ? ' (' + w.wt + ' кг)' : ''); }).join(' · ')));
+        row.appendChild(l); hc.appendChild(row);
+      });
+      b.appendChild(hc);
+    }
+  }
+
   function draw(){
-    var labs = sub === 'labs';
-    $('hsDay').className = labs ? '' : 'on'; $('hsLabs').className = labs ? 'on' : '';
-    $('healthBody').style.display = $('healthFile').style.display = labs ? 'none' : '';
-    var b = $('healthLabs'); b.style.display = labs ? '' : 'none'; if (!labs) return;
+    $('hsDay').className = sub === 'day' ? 'on' : '';
+    $('hsFood').className = sub === 'food' ? 'on' : '';
+    $('hsTrain').className = sub === 'train' ? 'on' : '';
+    $('hsLabs').className = sub === 'labs' ? 'on' : '';
+    $('healthBody').style.display = $('healthFile').style.display = sub === 'day' ? '' : 'none';
+    $('healthFood').style.display = sub === 'food' ? '' : 'none';
+    $('healthTrain').style.display = sub === 'train' ? '' : 'none';
+    var b = $('healthLabs'); b.style.display = sub === 'labs' ? '' : 'none';
+    if (sub === 'food'){ drawFood(); return; }
+    if (sub === 'train'){ drawTrain(); return; }
+    if (sub !== 'labs') return;
     b.innerHTML = '';
     if (err) b.appendChild(O.note(err, true));
     if (state) b.appendChild(O.note(state));
@@ -1430,14 +1691,23 @@ function renderFlow(FLOW){
     w.appendChild(inp); w.appendChild(btn('op-main', 'Выбрать файлы', function(){ inp.click(); })); w.appendChild(msg); d.appendChild(w); b.appendChild(d);
   }
 
-  $('hsDay').onclick = function(){ sub = 'day'; draw(); };
-  $('hsLabs').onclick = function(){ sub = 'labs'; draw(); if (!L || Date.now() - loadedAt > 6e5) loadLabs(); };
+  $('hsDay').onclick = function(){ sub = 'day'; lifeMsg = ''; draw(); };
+  $('hsFood').onclick = function(){ sub = 'food'; lifeMsg = ''; draw(); loadLife(false); };
+  $('hsTrain').onclick = function(){ sub = 'train'; lifeMsg = ''; draw(); loadLife(false); };
+  $('hsLabs').onclick = function(){ sub = 'labs'; lifeMsg = ''; draw(); if (!L || Date.now() - loadedAt > 6e5) loadLabs(); };
   window.onFlowTab = function(t, data){
     D = data;
     if (t === 'fin') O.addForm(data);
-    if (t === 'health'){ fileCard(); draw(); if (sub === 'labs' && !running && Date.now() - loadedAt > 6e5) loadLabs(); }
+    if (t === 'health'){
+      fileCard(); draw();
+      if (sub === 'labs' && !running && Date.now() - loadedAt > 6e5) loadLabs();
+      if (sub === 'food' || sub === 'train') loadLife(false);
+    }
   };
-  window.flowHealth = { parseLab: parseLab, parseSamsung: parseSamsung, byDates: byDates, verdict: verdict, reload: function(){ if (sub === 'labs') loadLabs(); } };
+  window.flowHealth = {
+    parseLab: parseLab, parseSamsung: parseSamsung, byDates: byDates, verdict: verdict,
+    reload: function(){ if (sub === 'labs') loadLabs(); else if (sub === 'food' || sub === 'train') loadLife(true); }
+  };
 })();
 </script>
 <script>
@@ -1565,42 +1835,62 @@ function renderFlow(FLOW){
     });
   };
   window.onFlowRefresh = function(tab){ load(true, tab); if (tab === 'health') window.flowHealth.reload(); };
-  window.onFlowChanged = function(){ load(false, 'ops'); };      // записали операции — обновить «Финансы»
+  window.onFlowChanged = function(){ var tab = (window.FLOW_STATE || {}).tab || 'fin'; load(false, tab); };
 
-  // Картинки целей: берём у скрипта один раз, уменьшаем и храним на устройстве
-  var KIMG = 'flowmap.img.';
+  // Картинки целей: берём у скрипта по очереди (не больше 2 одновременно, с повтором при сбое), уменьшаем и храним на устройстве
+  var KIMG = 'flowmap.img.', imgQ = [], imgBusy = 0;
   function shrink(url, ok){
     var im = new Image();
     im.onload = function(){
-      var k = Math.min(1, 1000 / im.width), cv = document.createElement('canvas');
+      var k = Math.min(1, 800 / im.width), cv = document.createElement('canvas');
       cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
       var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height);
-      ok(cv.toDataURL('image/jpeg', 0.85));
+      ok(cv.toDataURL('image/jpeg', 0.78));
     };
     im.onerror = function(){ ok(url); };
     im.src = url;
   }
+  function pumpImg(){
+    while (imgBusy < 2 && imgQ.length){
+      (function(job){
+        imgBusy++;
+        var c = getCfg(), attempt = 0;
+        function go(){
+          attempt++;
+          fetch(c.u + '?api=img&key=' + encodeURIComponent(c.k) + '&src=' + encodeURIComponent(job.src))
+            .then(function(r){ return r.json(); })
+            .then(function(d){
+              if (!d.img) throw new Error(d.error || 'empty');
+              shrink(d.img, function(url){
+                Object.keys(localStorage).forEach(function(k){ if (k.indexOf(KIMG) === 0 && k.indexOf(KIMG + job.ver + '.') !== 0) localStorage.removeItem(k); });
+                try { localStorage.setItem(job.key, url); } catch (e) {}
+                imgBusy--; job.ok(url); pumpImg();
+              });
+            }).catch(function(e){
+              if (attempt < 3) setTimeout(go, attempt * 800);
+              else { imgBusy--; job.fail(e); pumpImg(); }
+            });
+        }
+        go();
+      })(imgQ.shift());
+    }
+  }
   window.flowImage = function(src, ver, ok, fail){
-    var c = getCfg(), key = KIMG + ver + '.' + src, have = localStorage.getItem(key);
+    var key = KIMG + ver + '.' + src, have = localStorage.getItem(key);
     if (have){ ok(have); return; }
-    fetch(c.u + '?api=img&key=' + encodeURIComponent(c.k) + '&src=' + encodeURIComponent(src)).then(function(r){ return r.json(); }).then(function(d){
-      if (!d.img) throw new Error(d.error);
-      shrink(d.img, function(url){
-        Object.keys(localStorage).forEach(function(k){ if (k.indexOf(KIMG) === 0 && k.indexOf(KIMG + ver + '.') !== 0) localStorage.removeItem(k); });
-        try { localStorage.setItem(key, url); } catch (e) {}
-        ok(url);
-      });
-    }).catch(fail);
+    imgQ.push({ src: src, ver: ver, key: key, ok: ok, fail: fail });
+    pumpImg();
   };
 
   // Сначала — последние сохранённые данные (открывается мгновенно), потом свежие.
   var cached = readData();
   if (cached && getCfg()) draw(cached, 'tasks');
   load(false, 'tasks');
-  // Вернулись к уже открытому приложению — берём свежие данные. «Операции» не трогаем: там может идти выбор статей.
+  // Вернулись к уже открытому приложению — берём свежие данные (если не идёт разбор справки).
   document.addEventListener('visibilitychange', function(){
     var tab = (window.FLOW_STATE || {}).tab || 'tasks';
-    if (!document.hidden && !$('app').hidden && tab !== 'ops' && Date.now() - loadedAt > 20000) load(false, tab);
+    var classifying = window.flowOps && window.flowOps.state && window.flowOps.state();
+    if (!document.hidden && !$('app').hidden && !classifying && Date.now() - loadedAt > 20000) load(false, tab);
   });
 
   // Ссылка «настройки» в шапке
