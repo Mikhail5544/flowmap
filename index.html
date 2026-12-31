@@ -223,6 +223,11 @@ details.cat[open]>summary .nm::before{transform:rotate(90deg)}
 .port-row{display:flex;gap:6px;margin:8px 0}
 .port-row button{flex:1;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:8px;padding:6px 0;font:inherit;font-size:13px}
 .port-row button.on{background:var(--accent);color:var(--card);border-color:var(--accent)}
+.wt-svg{display:block;width:100%;height:auto;margin-top:10px;overflow:visible}
+.wt-form{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.wt-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:8px}
+.wt-grid input{width:100%;min-width:0;font:inherit;font-size:16px;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+.wt-form .op-main{margin-top:10px}
 </style>
 </head>
 <body>
@@ -1202,6 +1207,7 @@ function renderFlow(FLOW){
 
   var LIFE = {}, lifeBusy = false, lifeErr = '', lifeDay = '', foodPort = 1, lifeMsg = '', lifeMsgErr = false;
   var trForm = { ex: 'Приседания со штангой', sets: '3', reps: '30', wt: '', note: '' };
+  var wtOpen = false, wtForm = { date: '', kg: '' };
   var addDays = function(d, n){ return new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); };
   var fmt1 = function(n){ return (Math.round(n * 10) / 10).toLocaleString('ru-RU', { maximumFractionDigits: 1 }); };
   var fmt0 = function(n){ return Math.round(n).toLocaleString('ru-RU'); };
@@ -1286,6 +1292,8 @@ function renderFlow(FLOW){
     }
     b.appendChild(sc);
 
+    drawWeightCard(b, data);
+
     var add = el('div', 'card');
     add.appendChild(el('h2', '', 'Добавить из рецептов'));
     var defs = data.recipes.filter(function(r){ return r.def; });
@@ -1332,6 +1340,135 @@ function renderFlow(FLOW){
     });
     add.appendChild(el('div', 'muted', 'Свои блюда и КБЖУ можно править прямо на листе «Рецепты» в таблице Flow Map.'));
     b.appendChild(add);
+  }
+
+  function drawWeightCard(b, data){
+    var ws = (data.weight || []).slice().sort(function(a, b){ return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+    var last = ws[ws.length - 1], first = ws[0], goal = data.weightGoal || 0, hCm = data.heightCm || 0;
+    var card = el('div', 'card'), hd = el('div', 'row');
+    var left = el('div');
+    left.appendChild(el('h2', '', 'Вес'));
+    if (last){
+      var subTxt = fmt1(last.kg) + ' кг';
+      if (hCm){ var bmi = last.kg / Math.pow(hCm / 100, 2); subTxt += ' · ИМТ ' + fmt1(bmi); }
+      if (ws.length >= 2){
+        var diff = Math.round((last.kg - first.kg) * 10) / 10;
+        subTxt += ' · ' + (diff > 0 ? '+' : '') + fmt1(diff) + ' кг';
+      }
+      left.appendChild(el('div', 'muted', subTxt));
+    } else {
+      left.appendChild(el('div', 'muted', 'Раз в неделю · цель' + (goal ? ' ' + fmt1(goal) + ' кг' : '')));
+    }
+    hd.appendChild(left);
+    hd.appendChild(btn('linkbtn', wtOpen ? 'Скрыть' : '＋ Записать вес', function(){
+      wtOpen = !wtOpen;
+      if (wtOpen){
+        if (!wtForm.date) wtForm.date = D.today;
+        if (!wtForm.kg) wtForm.kg = last ? String(last.kg) : '53';
+      }
+      draw();
+    }));
+    card.appendChild(hd);
+
+    // Лаконичный SVG-график динамики веса (последние 26 замеров ≈ полгода при взвешивании раз в неделю)
+    var pts = ws.slice(-26);
+    if (pts.length){
+      var W = 320, H = 112, pl = 32, pr = 10, pt = 12, pb = 20;
+      var vals = pts.map(function(p){ return p.kg; });
+      if (goal) vals.push(goal);
+      var minV = Math.floor(Math.min.apply(null, vals) - 1), maxV = Math.ceil(Math.max.apply(null, vals) + 1);
+      if (maxV - minV < 3){ minV -= 1; maxV += 1; }
+      var xOf = function(i){ return pts.length === 1 ? (pl + W - pr) / 2 : pl + (W - pl - pr) * (i / (pts.length - 1)); };
+      var yOf = function(v){ return pt + (H - pt - pb) * (1 - (v - minV) / (maxV - minV)); };
+      var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('class', 'wt-svg');
+      function addSvg(tag, attrs, txt){
+        var e = document.createElementNS(ns, tag);
+        Object.keys(attrs).forEach(function(k){ e.setAttribute(k, attrs[k]); });
+        if (txt != null) e.textContent = txt;
+        svg.appendChild(e); return e;
+      }
+      // Горизонтальные ориентиры (мин и макс)
+      [minV, maxV].forEach(function(v){
+        var y = yOf(v);
+        addSvg('line', { x1: pl, x2: W - pr, y1: y, y2: y, stroke: 'var(--line)', 'stroke-width': 1 });
+        addSvg('text', { x: pl - 5, y: y + 3, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 9 }, String(v));
+      });
+      // Пунктир цели
+      if (goal && goal >= minV && goal <= maxV){
+        var yg = yOf(goal);
+        addSvg('line', { x1: pl, x2: W - pr, y1: yg, y2: yg, stroke: 'var(--good-bar)', 'stroke-width': 1, 'stroke-dasharray': '4 3', opacity: '0.8' });
+        addSvg('text', { x: W - pr, y: yg - 3, 'text-anchor': 'end', fill: 'var(--good-bar)', 'font-size': 9 }, 'цель ' + fmt1(goal));
+      }
+      // Заливка и линия тренда
+      if (pts.length > 1){
+        var coords = pts.map(function(p, i){ return xOf(i).toFixed(1) + ',' + yOf(p.kg).toFixed(1); });
+        var area = coords.join(' ') + ' ' + xOf(pts.length - 1).toFixed(1) + ',' + (H - pb) + ' ' + xOf(0).toFixed(1) + ',' + (H - pb);
+        addSvg('polygon', { points: area, fill: 'var(--accent)', opacity: '0.10' });
+        addSvg('polyline', { points: coords.join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      }
+      pts.forEach(function(p, i){
+        var cx = xOf(i), cy = yOf(p.kg), isLast = i === pts.length - 1;
+        addSvg('circle', { cx: cx, cy: cy, r: isLast ? 4 : 2.8, fill: isLast ? 'var(--accent)' : 'var(--card)', stroke: 'var(--accent)', 'stroke-width': 1.8 });
+      });
+      // Подписи дат по краям
+      var shortD = function(d){ return d.slice(8) + '.' + d.slice(5, 7); };
+      addSvg('text', { x: pl, y: H - 4, fill: 'var(--muted)', 'font-size': 9 }, shortD(pts[0].d));
+      if (pts.length > 1) addSvg('text', { x: W - pr, y: H - 4, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 9 }, shortD(pts[pts.length - 1].d));
+      card.appendChild(svg);
+    }
+
+    if (wtOpen){
+      var f = el('div', 'wt-form');
+      var grid = el('div', 'wt-grid');
+      var dBox = el('div'); dBox.appendChild(el('label', 'muted', 'Дата'));
+      var dIn = el('input'); dIn.type = 'date'; dIn.value = wtForm.date || D.today; dIn.max = D.today;
+      dIn.onchange = function(){ wtForm.date = dIn.value; };
+      dBox.appendChild(dIn); grid.appendChild(dBox);
+
+      var kBox = el('div'); kBox.appendChild(el('label', 'muted', 'Вес, кг'));
+      var kIn = el('input'); kIn.type = 'text'; kIn.inputMode = 'decimal'; kIn.placeholder = '53.0'; kIn.value = wtForm.kg;
+      kIn.oninput = function(){ wtForm.kg = kIn.value; };
+      kBox.appendChild(kIn); grid.appendChild(kBox);
+      f.appendChild(grid);
+
+      var saveBtn = btn('op-main', 'Сохранить вес', function(){
+        var dt = wtForm.date || D.today, kg = Math.round(Number(String(wtForm.kg || '').replace(',', '.')) * 10) / 10;
+        if (!/^\d{4}-\d\d-\d\d$/.test(dt) || !(kg > 20 && kg < 300)){
+          lifeMsg = 'Укажите дату и вес в кг (например, 53.4).'; lifeMsgErr = true; draw(); return;
+        }
+        saveBtn.disabled = true; lifeMsg = '';
+        var id = 'w_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+        window.flowPost('weight_add', { date: dt, kg: kg, id: id }).then(function(){
+          data.weight = (data.weight || []).filter(function(x){ return x.d !== dt; });
+          data.weight.push({ d: dt, kg: kg, id: id });
+          wtForm.kg = String(kg); wtOpen = false;
+          lifeMsg = 'Вес записан: ' + fmt1(kg) + ' кг (' + ru(dt) + ').'; lifeMsgErr = false; draw();
+        }).catch(function(e){ lifeMsg = e.message || String(e); lifeMsgErr = true; draw(); });
+      });
+      f.appendChild(saveBtn);
+
+      // Последние 6 записей (чтобы при ошибке легко удалить)
+      if (ws.length){
+        var hist = el('div'); hist.style.marginTop = '10px';
+        ws.slice(-6).reverse().forEach(function(w){
+          var row = el('div', 'lf-row'), l = el('div');
+          l.textContent = ru(w.d) + ' — ' + fmt1(w.kg) + ' кг';
+          var del = el('button', 'lf-del', '×'); del.type = 'button'; del.setAttribute('aria-label', 'Удалить');
+          del.onclick = function(){
+            del.disabled = true;
+            window.flowPost('weight_del', { id: w.id }).then(function(){
+              data.weight = data.weight.filter(function(q){ return q.id !== w.id; });
+              draw();
+            }).catch(function(e){ lifeMsg = e.message || String(e); lifeMsgErr = true; draw(); });
+          };
+          row.appendChild(l); row.appendChild(del); hist.appendChild(row);
+        });
+        f.appendChild(hist);
+      }
+      card.appendChild(f);
+    }
+    b.appendChild(card);
   }
 
   function drawTrain(){
