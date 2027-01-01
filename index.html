@@ -228,6 +228,8 @@ details.cat[open]>summary .nm::before{transform:rotate(90deg)}
 .wt-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:8px}
 .wt-grid input{width:100%;min-width:0;font:inherit;font-size:16px;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
 .wt-form .op-main{margin-top:10px}
+.inb-acts{display:flex;gap:8px;margin-top:8px}
+.inb-acts .op-key{margin:0;flex:1;text-align:center}
 </style>
 </head>
 <body>
@@ -316,6 +318,7 @@ details.cat[open]>summary .nm::before{transform:rotate(90deg)}
       </div>
     </div>
     <div class="seg"><button id="finM">Месяц</button><button id="finY">Весь год</button></div>
+    <div id="finInbox"></div>
     <div id="finBody"></div>
     <div id="finAdd"></div>
     <div id="opsBody"></div>
@@ -1112,7 +1115,64 @@ function renderFlow(FLOW){
       .catch(function(e){ start(e.message || String(e), true); });
   }
 
-  window.flowOps = { parseStatement: parseStatement, classify: classify, parseSum: parseSum, addForm: addForm, note: note, el: el, btn: btn, pdfItems: pdfItems, whoOf: whoOf, readPdf: readPdf, state: function(){ return S; } };
+  /* ---------- Входящие пуши из банка (вкладка «Финансы») ---------- */
+
+  var INB = { loaded: false, busy: false, pending: [], recent: [], msg: '', err: false, rem: true, D: null };
+  function loadInbox(D, force){
+    if (D) INB.D = D;
+    if (INB.busy || (!force && INB.loaded)) { drawInbox(INB.D); return; }
+    INB.busy = true;
+    window.flowGet('inbox').then(function(r){
+      INB.loaded = true; INB.pending = r.pending || []; INB.recent = r.recent || [];
+    }).catch(function(){ /* тихо: старая версия скрипта или нет сети */ }).then(function(){
+      INB.busy = false; drawInbox(INB.D);
+    });
+  }
+  function drawInbox(D){
+    var b = document.getElementById('finInbox'); if (!b) return; b.innerHTML = '';
+    if (INB.msg) b.appendChild(note(INB.msg, INB.err));
+    if (!INB.pending.length) return;
+    var L = leafs(D && D.finance), card = el('div', 'card');
+    var hd = el('div', 'row');
+    hd.appendChild(el('h2', '', 'Новые операции из банка · ' + INB.pending.length));
+    hd.appendChild(btn('linkbtn', 'Обновить', function(){ INB.msg = ''; loadInbox(D, true); }));
+    card.appendChild(hd);
+    var remRow = el('label', 'muted'); remRow.style.display = 'flex'; remRow.style.alignItems = 'center'; remRow.style.gap = '6px'; remRow.style.margin = '6px 0 4px';
+    var chk = el('input'); chk.type = 'checkbox'; chk.checked = INB.rem; chk.onchange = function(){ INB.rem = chk.checked; };
+    remRow.appendChild(chk); remRow.appendChild(document.createTextNode('Запоминать статью для этого получателя'));
+    card.appendChild(remRow);
+
+    INB.pending.forEach(function(o){
+      var r = el('div', 'op'), top = el('div', 'op-top'), txt = el('div', 'op-txt');
+      txt.appendChild(el('div', 'op-name', (o.title ? o.title + ' · ' : '') + o.who));
+      txt.appendChild(el('div', 'muted', o.date.slice(8) + '.' + o.date.slice(5, 7) + ' ' + (o.when || '').slice(11, 16)));
+      top.appendChild(txt);
+      top.appendChild(el('div', 'op-sum' + (o.amount > 0 ? ' pos' : ''), (o.amount > 0 ? '+' : '−') + fmt(o.amount) + ' ₽'));
+      r.appendChild(top);
+      var acts = el('div', 'inb-acts');
+      var pickBtn = btn('op-key none', 'Выбрать статью', function(){
+        if (!L.rows.length) return;
+        picker(L.rows, L.used, (o.title ? o.title + ' · ' : '') + o.who + ' · ' + fmt(o.amount) + ' ₽', function(key){
+          applyInbox(D, o, key, 'write');
+        }, false);
+      });
+      var skipBtn = btn('op-key', 'Не вносить', function(){ applyInbox(D, o, SKIP, 'skip'); });
+      acts.appendChild(pickBtn); acts.appendChild(skipBtn);
+      r.appendChild(acts); card.appendChild(r);
+    });
+    b.appendChild(card);
+  }
+  function applyInbox(D, o, key, mode){
+    INB.msg = 'Сохраняю…'; INB.err = false; drawInbox(D);
+    window.flowPost('inbox_apply', { id: o.id, key: key, mode: mode, remember: INB.rem }).then(function(){
+      INB.pending = INB.pending.filter(function(x){ return x.id !== o.id; });
+      INB.msg = mode === 'skip' ? 'Пропущено: ' + o.who + (INB.rem ? ' (запомнил)' : '') : 'Записано: ' + (window.flowItemName ? window.flowItemName(key.split(' › ')[1] || key) : key) + ', ' + fmt(o.amount) + ' ₽.';
+      INB.err = false; drawInbox(D);
+      if (mode === 'write' && window.onFlowChanged) window.onFlowChanged();
+    }).catch(function(e){ INB.msg = e.message || String(e); INB.err = true; drawInbox(D); });
+  }
+
+  window.flowOps = { parseStatement: parseStatement, classify: classify, parseSum: parseSum, addForm: addForm, loadInbox: loadInbox, note: note, el: el, btn: btn, pdfItems: pdfItems, whoOf: whoOf, readPdf: readPdf, state: function(){ return S; } };
   start();
 })();
 /* Вкладка «Здоровье» на отдельной странице: анализы из PDF на Google Диске и загрузка
@@ -1834,7 +1894,7 @@ function renderFlow(FLOW){
   $('hsLabs').onclick = function(){ sub = 'labs'; lifeMsg = ''; draw(); if (!L || Date.now() - loadedAt > 6e5) loadLabs(); };
   window.onFlowTab = function(t, data){
     D = data;
-    if (t === 'fin') O.addForm(data);
+    if (t === 'fin'){ O.addForm(data); if (O.loadInbox) O.loadInbox(data, false); }
     if (t === 'health'){
       fileCard(); draw();
       if (sub === 'labs' && !running && Date.now() - loadedAt > 6e5) loadLabs();
@@ -1971,7 +2031,7 @@ function renderFlow(FLOW){
       return d;
     });
   };
-  window.onFlowRefresh = function(tab){ load(true, tab); if (tab === 'health') window.flowHealth.reload(); };
+  window.onFlowRefresh = function(tab){ load(true, tab); if (tab === 'health') window.flowHealth.reload(); if (tab === 'fin' && window.flowOps && window.flowOps.loadInbox) window.flowOps.loadInbox(null, true); };
   window.onFlowChanged = function(){ var tab = (window.FLOW_STATE || {}).tab || 'fin'; load(false, tab); };
 
   // Картинки целей: берём у скрипта по очереди (не больше 2 одновременно, с повтором при сбое), уменьшаем и храним на устройстве
