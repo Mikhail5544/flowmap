@@ -93,11 +93,12 @@ a{color:var(--accent);text-decoration:none}
 .hb>i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--accent)}
 .hb>i.over{background:var(--bad-ink)}
 .hb>b{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--text);opacity:.5}
-table.ft{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
-table.ft th{color:var(--muted);font-weight:500;text-align:right;padding:4px 2px}
+table.ft{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}
+table.ft th{color:var(--muted);font-weight:500;text-align:right;padding:4px 2px;white-space:nowrap}
 table.ft th:first-child,table.ft td:first-child{text-align:left}
-table.ft td{text-align:right;padding:5px 2px;border-top:1px solid var(--line)}
+table.ft td{text-align:right;padding:5px 2px;border-top:1px solid var(--line);white-space:nowrap}
 table.ft tr.cur td{font-weight:600}
+.ft-wrap{overflow-x:auto;margin-top:6px}
 .task .no{min-width:0}
 .linkbtn{border:0;background:transparent;color:var(--accent);font:inherit;font-size:13px;padding:6px 0;white-space:nowrap}
 .sec{padding:0}
@@ -526,6 +527,45 @@ function renderFlow(FLOW){
     tile('Доходы − расходы', (saldo > 0 ? '+' : '') + rub(saldo), bal ? 'баланс ' + rub(bal) : '', saldo >= 0 ? 'pos' : 'neg');
     body.appendChild(tiles);
 
+    if (F.daily && F.groups){
+      var dMin = F.year + '-01-01', dMax = isNow ? D.today : F.year + '-12-31';
+      var fd = K.finDay && K.finDay >= dMin && K.finDay <= dMax ? K.finDay : dMax;
+      K.finDay = fd;
+      var dc = el('div', 'card'), dhd = el('div', 'row'), dtt = el('div'), dnav = el('div', 'nav');
+      var dtObj = new Date(fd + 'T12:00:00');
+      dtt.appendChild(el('h2', '', (fd === D.today ? 'Сегодня, ' : '') + dtObj.getDate() + ' ' + MON_GEN[dtObj.getMonth()]));
+      var rowsD = (F.daily[fd] || []).map(function(q){
+        var g = F.groups[q[0]], it = g && g.items[q[1]];
+        return g && it ? { kind: g.kind, sec: g.name, name: itemName(it.n), sum: q[2] } : null;
+      }).filter(Boolean);
+      var dExp = rowsD.filter(function(r){ return r.kind === 'exp'; }).reduce(function(s, r){ return s + r.sum; }, 0);
+      var dInc = rowsD.filter(function(r){ return r.kind === 'inc'; }).reduce(function(s, r){ return s + r.sum; }, 0);
+      var dInv = rowsD.filter(function(r){ return r.kind === 'inv'; }).reduce(function(s, r){ return s + r.sum; }, 0);
+      var partsD = [];
+      if (dExp) partsD.push('потрачено ' + rub(dExp));
+      if (dInc) partsD.push('получено +' + rub(dInc));
+      if (dInv) partsD.push('инвест. ' + rub(dInv));
+      dtt.appendChild(el('div', 'muted', partsD.length ? partsD.join(' · ') : 'операций нет'));
+      [['‹', 'Предыдущий день', -1, fd <= dMin], ['›', 'Следующий день', 1, fd >= dMax]].forEach(function(q){
+        var b = el('button', '', q[0]); b.type = 'button'; b.setAttribute('aria-label', q[1]); b.disabled = q[3];
+        b.onclick = function(){ K.finDay = addDay(fd, q[2]); renderFin(); };
+        dnav.appendChild(b);
+      });
+      dhd.appendChild(dtt); dhd.appendChild(dnav); dc.appendChild(dhd);
+      if (rowsD.length){
+        var dlist = el('div'); dlist.style.marginTop = '8px';
+        rowsD.forEach(function(r){
+          var itEl = el('div', 'it'), nm = el('div', 'nm'), am = el('div', 'am' + (r.kind === 'inc' ? ' pos' : ''));
+          nm.appendChild(el('div', '', r.name));
+          nm.appendChild(el('div', 'muted', r.sec));
+          am.textContent = (r.kind === 'inc' ? '+' : r.kind === 'exp' ? '−' : '') + rub(r.sum);
+          itEl.appendChild(nm); itEl.appendChild(am); dlist.appendChild(itEl);
+        });
+        dc.appendChild(dlist);
+      }
+      body.appendChild(dc);
+    }
+
     if (!F.groups){ var old = el('div', 'card'); old.appendChild(el('div', 'empty-msg', 'Подробные статьи появятся, когда в Apps Script будет опубликована новая версия.')); body.appendChild(old); }
     K.finOpen = K.finOpen || {};
     [['Расходы по категориям', 'exp'], ['Доходы по статьям', 'inc'], ['Инвестиции по статьям', 'inv']].forEach(function(q){
@@ -564,20 +604,21 @@ function renderFlow(FLOW){
 
     var yc = el('div', 'card');
     yc.appendChild(el('h2', '', 'По месяцам'));
-    var tb = el('table', 'ft'); var tr = el('tr');
-    ['', 'Доходы', 'Расходы', 'Инвест.', 'Разница'].forEach(function(h){ tr.appendChild(el('th', '', h)); }); tb.appendChild(tr);
+    var ftw = el('div', 'ft-wrap'), tb = el('table', 'ft'), tr = el('tr');
+    ['', 'Доход', 'Пасс.', 'Расход', 'Инвест.', 'Разн.'].forEach(function(h){ tr.appendChild(el('th', '', h)); }); tb.appendChild(tr);
     F.months.forEach(function(mm, idx){
       if (!mm.income.fact && !mm.expense.fact) return;
       var row = el('tr', !whole && idx === finMon ? 'cur' : ''), d = mm.income.fact - mm.expense.fact;
       row.appendChild(el('td', '', MON[idx].slice(0,3)));
       row.appendChild(el('td', '', fmt(mm.income.fact)));
+      row.appendChild(el('td', '', fmt(mm.passive.fact)));
       row.appendChild(el('td', '', fmt(mm.expense.fact)));
       row.appendChild(el('td', '', fmt(mm.invest.fact)));
       row.appendChild(el('td', d >= 0 ? 'pos' : 'neg', (d > 0 ? '+' : '') + fmt(d)));
       row.style.cursor = 'pointer'; row.onclick = function(){ finMon = idx; K.finYear = false; renderFin(); window.scrollTo({top:0, behavior:'smooth'}); };
       tb.appendChild(row);
     });
-    yc.appendChild(tb); body.appendChild(yc);
+    ftw.appendChild(tb); yc.appendChild(ftw); body.appendChild(yc);
   }
   $('fPrev').onclick = function(){ if (finMon > 0){ finMon--; renderFin(); } };
   $('fNext').onclick = function(){ if (finMon < 11){ finMon++; renderFin(); } };
