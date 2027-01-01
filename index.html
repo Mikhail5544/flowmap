@@ -1205,7 +1205,7 @@ function renderFlow(FLOW){
   }
   function applyInbox(D, o, key, mode){
     INB.msg = 'Сохраняю…'; INB.err = false; drawInbox(D);
-    window.flowPost('inbox_apply', { id: o.id, key: key, mode: mode, remember: INB.rem }).then(function(){
+    window.flowPost('inbox_apply', { id: o.id, cat: key, mode: mode, remember: INB.rem }).then(function(){
       INB.pending = INB.pending.filter(function(x){ return x.id !== o.id; });
       INB.msg = mode === 'skip' ? 'Пропущено: ' + o.who + (INB.rem ? ' (запомнил)' : '') : 'Записано: ' + (window.flowItemName ? window.flowItemName(key.split(' › ')[1] || key) : key) + ', ' + fmt(o.amount) + ' ₽.';
       INB.err = false; drawInbox(D);
@@ -2063,7 +2063,7 @@ function renderFlow(FLOW){
   };
   // Команды вкладки «Операции»: ключ уходит в теле запроса, а не в адресе
   window.flowPost = function(action, data){
-    var c = getCfg(), q = Object.assign({ key: c.k, action: action }, data);
+    var c = getCfg(), q = Object.assign({}, data, { key: c.k, action: action });
     return fetch(c.u, { method: 'POST', body: JSON.stringify(q) }).catch(function(){
       throw new Error('Скрипт не ответил. Проверьте интернет, а в Apps Script — что в развёртывании выбрана новая версия и доступ «Все».');
     }).then(function(r){ return r.text(); }).then(function(t){
