@@ -956,18 +956,15 @@ function renderFlow(FLOW){
 
   function start(msg, isErr){
     var b = box(); b.innerHTML = '';
-    var d = el('details', 'card sec'); d.open = !!msg;
-    d.appendChild(el('summary', '', 'Операции из банка (PDF)'));
-    var c = el('div', 'doc');
-    c.appendChild(el('div', 'muted op-help', 'В приложении Т-Банка закажите «Справку о движении средств» в PDF и сохраните её. Здесь выберите файл, можно сразу несколько. Файл остаётся на телефоне.'));
+    if (msg) b.appendChild(note(msg, isErr));
     var inp = el('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf'; inp.multiple = true; inp.id = 'opsFile'; inp.style.display = 'none';
     inp.onchange = function(){ if (inp.files.length) open(Array.prototype.slice.call(inp.files)); };
-    c.appendChild(inp);
-    c.appendChild(btn('op-main', 'Выбрать справку', function(){ inp.click(); }));
-    c.appendChild(btn('linkbtn', 'Отменить последнюю запись', undo));
-    d.appendChild(c);
-    b.appendChild(d);
-    if (msg) b.insertBefore(note(msg, isErr), d);
+    b.appendChild(inp);
+    var mainBtn = btn('op-main fa-open', '📄 Загрузить справку банка (PDF)', function(){ inp.click(); });
+    b.appendChild(mainBtn);
+    var undoWrap = el('div'); undoWrap.style.textAlign = 'center'; undoWrap.style.marginBottom = '12px';
+    undoWrap.appendChild(btn('linkbtn', 'Отменить последнюю запись', undo));
+    b.appendChild(undoWrap);
   }
   function note(text, isErr){ return el('div', 'card op-note' + (isErr ? ' err' : ''), text); }
   function busy(text){ box().innerHTML = ''; box().appendChild(note(text)); }
@@ -1631,13 +1628,17 @@ function renderFlow(FLOW){
     b.appendChild(form);
 
     var todayW = data.workouts.filter(function(w){ return w.d === d; });
+    var fmtW = function(w){
+      if (w.ex === 'Бег' && w.note) return w.note;
+      return w.sets + ' × ' + w.reps + ' (всего ' + (w.sets * w.reps) + ')' + (w.wt ? ' · ' + w.wt + ' кг' : '') + (w.note ? ' · ' + w.note : '');
+    };
     var tc = el('div', 'card');
     tc.appendChild(el('h2', '', 'За ' + ru(d)));
     if (todayW.length){
       todayW.forEach(function(w){
         var row = el('div', 'lf-row'), l = el('div'); l.style.minWidth = '0'; l.style.flex = '1';
         l.appendChild(el('div', '', w.ex));
-        l.appendChild(el('div', 'muted', w.sets + ' × ' + w.reps + ' (всего ' + (w.sets * w.reps) + ')' + (w.wt ? ' · ' + w.wt + ' кг' : '')));
+        l.appendChild(el('div', 'muted', fmtW(w)));
         var del = el('button', 'lf-del', '×'); del.type = 'button'; del.setAttribute('aria-label', 'Удалить');
         del.onclick = function(){
           del.disabled = true;
@@ -1660,7 +1661,10 @@ function renderFlow(FLOW){
       days.forEach(function(day){
         var row = el('div', 'lf-row'), l = el('div'); l.style.minWidth = '0'; l.style.flex = '1';
         l.appendChild(el('div', '', ru(day)));
-        l.appendChild(el('div', 'muted', byD[day].map(function(w){ return w.ex + ' ' + w.sets + '×' + w.reps + (w.wt ? ' (' + w.wt + ' кг)' : ''); }).join(' · ')));
+        l.appendChild(el('div', 'muted', byD[day].map(function(w){
+          if (w.ex === 'Бег' && w.note) return 'Бег (' + w.note + ')';
+          return w.ex + ' ' + w.sets + '×' + w.reps + (w.wt ? ' (' + w.wt + ' кг)' : '');
+        }).join(' · ')));
         row.appendChild(l); hc.appendChild(row);
       });
       b.appendChild(hc);
@@ -1859,9 +1863,10 @@ function renderFlow(FLOW){
   var SAM_STEPS = /pedometer_day_summary\.|step_daily_trend\./i;
   var SAM_STAGE = /sleep_stage\./i;
   var SAM_SLEEP = /(?:^|[._])(?:s?health\.)?sleep(?:\.|_combined\.)/i;
-  // files: [{name, text}] → {steps: [[дата, шаги]], sleep: [строка листа «Сон»]}. Время в выгрузке — UTC и отдельно сдвиг.
+  var SAM_EXER = /(?:^|[._])(?:s?health\.)?exercise\.\d/i;
+  // files: [{name, text}] → {steps, sleep, runs}. Время в выгрузке — UTC и отдельно сдвиг.
   function parseSamsung(files){
-    var by = {}, stages = {}, sleep = [], seenSleep = {};
+    var by = {}, stages = {}, sleep = [], seenSleep = {}, runs = [], seenRun = {};
     var of = function(re){ return files.filter(function(f){ return re.test(f.name); }).reduce(function(a, f){ return a.concat(records(f.text)); }, []); };
     of(SAM_STEPS).forEach(function(r){
       var t = utc(r.day_time), n = Math.round(Number(r.step_count || r.count)); if (!t || !(n > 0)) return;
@@ -1895,33 +1900,54 @@ function renderFlow(FLOW){
         sleep.push([loc(b).slice(0, 10), loc(a), loc(b), min, Math.round(m[40003]), Math.round(m[40002]), Math.round(m[40004]), Math.round(m[40001]), '', id].map(String));
       });
     });
-    return { steps: Object.keys(by).sort().map(function(d){ return [d, String(by[d])]; }), sleep: sleep };
+    // Пробежки из Samsung Health (exercise_type 1002 = Бег)
+    of(SAM_EXER).forEach(function(r){
+      var tp = String(r.exercise_type || '').trim();
+      if (tp !== '1002' && !/run/i.test(tp)) return;
+      var a = utc(r.start_time), b = utc(r.end_time);
+      var durMs = Number(r.duration) || (b > a ? b - a : 0);
+      if (!(a > 0) || !(durMs > 0)) return;
+      var z = /([+-])(\d\d):?(\d\d)/.exec(r.time_offset || '');
+      var off = z ? (z[1] === '-' ? -1 : 1) * (Number(z[2]) * 60 + Number(z[3])) * 6e4 : -new Date(a).getTimezoneOffset() * 6e4;
+      var locA = new Date(a + off).toISOString().slice(0, 16).replace('T', ' ');
+      var id = 'run|' + (r.datauuid || locA);
+      if (seenRun[id]) return;
+      seenRun[id] = 1;
+      var min = Math.max(1, Math.round(durMs / 6e4)), distM = Number(r.distance || 0), kcal = Math.round(Number(r.calorie || 0));
+      var parts = [];
+      if (distM > 50) parts.push((distM / 1000).toFixed(1).replace('.', ',') + ' км');
+      parts.push(min + ' мин');
+      if (kcal > 0) parts.push(kcal + ' ккал');
+      runs.push([locA.slice(0, 10), 'Бег', '1', String(min), '', parts.join(' · '), id]);
+    });
+    return { steps: Object.keys(by).sort().map(function(d){ return [d, String(by[d])]; }), sleep: sleep, runs: runs };
   }
 
   function fileCard(){
     var b = $('healthFile'); if (b.firstChild) return;
-    var d = el('details', 'card sec'), w = el('div', 'doc'); d.appendChild(el('summary', '', 'Шаги и сон из файла Samsung Health'));
-    w.appendChild(el('p', 'muted', 'Если через Health Connect приходит не всё. В Samsung Health: Настройки → «Загрузить личные данные». Потом нажмите кнопку ниже, откройте папку Samsung Health в загрузках и выделите все файлы CSV. Заодно подтянутся прошлые годы.'));
+    var d = el('details', 'card sec'), w = el('div', 'doc'); d.appendChild(el('summary', '', 'Шаги, сон и бег из файла Samsung Health'));
+    w.appendChild(el('p', 'muted', 'Если через Health Connect приходит не всё. В Samsung Health: Настройки → «Загрузить личные данные». Потом нажмите кнопку ниже, откройте папку Samsung Health в загрузках и выделите все файлы CSV. Заодно подтянутся прошлые годы и пробежки.'));
     var inp = el('input'), msg = el('div'); inp.type = 'file'; inp.multiple = true; inp.style.display = 'none'; inp.id = 'samsungFile';
     var say = function(t, e){ msg.innerHTML = ''; msg.appendChild(O.note(t, e)); };
     inp.onchange = function(){
       var all = Array.prototype.slice.call(inp.files);
-      var fs = all.filter(function(f){ return SAM_STEPS.test(f.name) || SAM_STAGE.test(f.name) || SAM_SLEEP.test(f.name); });
+      var fs = all.filter(function(f){ return SAM_STEPS.test(f.name) || SAM_STAGE.test(f.name) || SAM_SLEEP.test(f.name) || SAM_EXER.test(f.name); });
       inp.disabled = true; say('Читаю…');
       Promise.all(fs.map(function(f){ return f.text().then(function(t){ return { name: f.name, text: t }; }); })).then(function(x){
         var r = parseSamsung(x);
-        if (!r.steps.length && !r.sleep.length){
+        if (!r.steps.length && !r.sleep.length && !r.runs.length){
           var sleepLike = all.filter(function(f){ return /sleep/i.test(f.name); }).map(function(f){ return f.name; });
-          throw new Error('В выбранных файлах нет шагов и сна. Нужны файлы pedometer_day_summary, sleep (или sleep_combined) и sleep_stage.' + (sleepLike.length ? ' Найдены похожие: ' + sleepLike.join(', ') : ''));
+          throw new Error('В выбранных файлах нет шагов, сна и пробежек. Нужны файлы pedometer_day_summary, sleep, sleep_stage или exercise.' + (sleepLike.length ? ' Найдены похожие: ' + sleepLike.join(', ') : ''));
         }
-        say('Записываю: дней с шагами ' + r.steps.length + ', записей сна ' + r.sleep.length + '…');
+        say('Записываю: шаги ' + r.steps.length + ', сон ' + r.sleep.length + (r.runs.length ? ', бег ' + r.runs.length : '') + '…');
         return window.flowPost('samsung', r).then(function(){
           var extra = '';
           if (!r.sleep.length){
             var hasSleepFile = all.some(function(f){ return /sleep/i.test(f.name); });
             extra = hasSleepFile ? ' (файлы сна были, но без записей)' : ' (файлы со словом sleep не выбраны)';
           }
-          say('Готово. Дней с шагами: ' + r.steps.length + ', записей сна: ' + r.sleep.length + extra + '.');
+          say('Готово. Дней с шагами: ' + r.steps.length + ', записей сна: ' + r.sleep.length + (r.runs.length ? ', пробежек: ' + r.runs.length : '') + extra + '.');
+          LIFE = {};
           if (window.onFlowChanged) window.onFlowChanged();
         });
       }).catch(function(e){ say(e.message || String(e), true); }).then(function(){ inp.disabled = false; inp.value = ''; });
